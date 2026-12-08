@@ -101,3 +101,29 @@ test('re-running the same day appends a new odds snapshot batch and keeps fixtur
   assert.equal(s.db.table('odds_snapshots').length, 6);
   assert.equal(new Set(s.db.table('odds_snapshots').map((o) => o.capture_batch_id)).size, 2);
 });
+
+
+test('reports an upcoming fixture when the odds provider returns no corresponding event', async () => {
+  const x = setup();
+  const original = x.fd.listFixtures;
+  x.fd.listFixtures = async (args) => {
+    const result = await original(args);
+    if (args.competitionCode !== 'EPL') return result;
+    return {
+      ...result,
+      fixtures: [...result.fixtures, fx('1002', 'EPL', MUN, ARS, at(20))],
+    };
+  };
+  const report = await dailySync({ fd: x.fd, odds: x.odds, repo: x.repo, now: () => NOW });
+  const epl = report.find((r) => r.code === 'EPL');
+  assert.equal(epl.coverageDiagnostics.missingFixtureOddsEvents.length, 1);
+  assert.deepEqual(epl.coverageDiagnostics.missingFixtureOddsEvents[0], {
+    providerFixtureId: '1002',
+    home: 'Manchester United FC',
+    away: 'Arsenal FC',
+    kickoffUtc: at(20),
+    reason: 'PROVIDER_EVENT_MISSING',
+    matchingReason: null,
+  });
+  assert.equal(epl.coverageDiagnostics.unmatchedProviderEvents.length, 0);
+});

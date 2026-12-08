@@ -56,6 +56,22 @@ function buildDigest({ scanDate, horizonHours, results, failed, usage = null, mo
   lines.push(`Toate casele din sursă: ${allCount} candidate (înregistrate pentru test, inclusiv la case care nu sunt pe lista ta).`);
   if (picks.length) lines.push(PLAYABLE_NOTE);
   lines.push(PAPER_NOTE, 'Rezultatele testului: /clv');
+  const insufficient = lineResults.flatMap((r) =>
+    r.selections.filter((selection) => selection.status === 'INSUFFICIENT_DATA').map((selection) => ({ r, selection })),
+  );
+  if (insufficient.length) {
+    lines.push('', 'DIAGNOSTIC LINE SHOPPING');
+    lines.push(`Selecții neevaluate și excluse din testul paper: ${insufficient.length}.`);
+    const byFixture = new Map();
+    for (const item of insufficient) {
+      const key = item.r.fixture.id;
+      if (!byFixture.has(key)) byFixture.set(key, { match: item.r.match, reasons: new Set() });
+      for (const reason of item.selection.reasonCodes) byFixture.get(key).reasons.add(reason);
+    }
+    for (const item of [...byFixture.values()].slice(0, MAX_ITEMS)) {
+      lines.push(`• ${item.match}: ${[...item.reasons].join(', ')}`);
+    }
+  }
   lines.push('', 'DETALII');
   lines.push(`Meciuri analizate: ${results.length} (următoarele ${horizonHours} h, ligile interne)`);
   if (failed) lines.push(`Meciuri cu eroare de procesare: ${failed}`);
