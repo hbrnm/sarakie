@@ -85,9 +85,41 @@ async function dailySync({ fd, odds, repo, now = () => new Date(), oddsHorizonHo
       if (fixtures.length) {
         const teams = [...new Map(fixtures.flatMap((f) => [f.home, f.away]).map((t) => [t.providerTeamId, t])).values()];
         const matcher = createTeamMatcher(teams.map((t) => ({ id: t.providerTeamId, names: [t.name, t.shortName] })));
-        const { links } = linkEventsToFixtures({ events: r.events, fixtures, matcher });
+        const { links, unlinked } = linkEventsToFixtures({ events: r.events, fixtures, matcher });
         for (const l of links) if (saved.has(l.providerFixtureId)) fixtureIdByEvent.set(l.providerEventId, saved.get(l.providerFixtureId));
         await repo.linkOddsEvents(ODDS, [...fixtureIdByEvent].map(([providerEventId, fixtureId]) => ({ providerEventId, fixtureId })));
+
+        // Coverage diagnostics: distinguish provider event absence from event matching failures.
+        const inOddsHorizon = fixtures.filter((f) =>
+          f.status === 'SCHEDULED' &&
+          Date.parse(f.kickoffUtc) >= t0.getTime() &&
+          Date.parse(f.kickoffUtc) <= horizonEnd,
+        );
+        const linkedFixtureRefs = new Set(links.map((l) => l.providerFixtureId));
+        const missing = inOddsHorizon.filter((f) => !linkedFixtureRefs.has(f.providerFixtureId));
+        const nearbyUnlinked = unlinked.filter((u) =>
+          inOddsHorizon.some((f) =>
+            Math.abs(Date.parse(f.kickoffUtc) - Date.parse(u.event.kickoffUtc)) <= 180 * 60000,
+          ),
+        );
+        if (missing.length || nearbyUnlinked.length) {
+          entry.coverageDiagnostics = {
+            missingFixtureOddsEvents: missing.map((f) => ({
+              providerFixtureId: f.providerFixtureId,
+              home: f.home.name,
+              away: f.away.name,
+              kickoffUtc: f.kickoffUtc,
+              reason: 'PROVIDER_EVENT_MISSING',
+            })),
+            unmatchedProviderEvents: nearbyUnlinked.map((u) => ({
+              providerEventId: u.event.providerEventId,
+              home: u.event.homeTeamName,
+              away: u.event.awayTeamName,
+              kickoffUtc: u.event.kickoffUtc,
+              reason: u.reason,
+            })),
+          };
+        }
         const mapped = [];
         for (const name of new Set(r.events.flatMap((e) => [e.homeTeamName, e.awayTeamName]))) {
           const m = matcher.match(name);
