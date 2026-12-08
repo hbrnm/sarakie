@@ -38,10 +38,12 @@ test('scanner analyses upcoming fixtures, records predictions and sends one dige
   // Short summary first (line shopping, D-24), then the details. The seed has no Pinnacle odds: no picks.
   assert.match(text, /^FVIS — scanare zilnică .*\n\nSELECȚIILE ZILEI \(LINE_VALUE · Unibet\)\nNiciuna azi la Unibet\.\nToate casele din sursă: 0 candidate .*\n.*FVIS nu dă sfaturi de pariere\.\nRezultatele testului: \/clv\n\nDETALII\n/);
   assert.match(text, /QUALIFIED este suspendat, backtestul nu arată valoare reală \(D-23\)/);
-  // Line candidates are recorded for the analysed fixture (3 selections × 2 scopes), without a reference.
-  assert.equal(fake.table('line_candidates').length, 6);
-  assert.ok(fake.table('line_candidates').every((c) => c.status === 'INSUFFICIENT_DATA' && c.reason_codes.includes('NO_SHARP_REFERENCE')));
-  assert.deepEqual(r.line, { evaluated: 1, inserted: 6, failed: 0 });
+  // Insufficient rows remain visible in the digest/report but are excluded from paper results.
+  assert.equal(fake.table('line_candidates').length, 0);
+  assert.deepEqual(r.line, { evaluated: 1, inserted: 0, failed: 0, skippedInsufficientData: 6, reasonCounts: { NO_SHARP_REFERENCE: 6, NO_PRICE: 3, NO_PLAYABLE_PRICE: 3 } });
+  assert.match(text, /DIAGNOSTIC LINE SHOPPING/);
+  assert.match(text, /Selecții neevaluate și excluse din testul paper: 6/);
+  assert.match(text, /NO_SHARP_REFERENCE/);
   assert.doesNotMatch(text, /ELIGIBILE PENTRU URMĂRIRE/);
   assert.match(text, /DE URMĂRIT \(WATCHLIST\)/);
   assert.match(text, /condiții neîndeplinite: QUALIFIED suspendat/);
@@ -64,7 +66,7 @@ test('a duplicated run on the same day sends no second digest and records nothin
   assert.equal(second.sent.length, 0);
   assert.equal(fake.table('scan_digests').length, 1);
   assert.equal(fake.table('predictions').length, 16);
-  assert.equal(fake.table('line_candidates').length, 6); // same odds → no new line rows
+  assert.equal(fake.table('line_candidates').length, 0); // insufficient odds remain diagnostic-only
   assert.equal(fake.table('analysis_runs').length, 2);
 });
 
