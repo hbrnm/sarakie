@@ -140,16 +140,23 @@ function createRepositories(db, { now = () => new Date(), uuid = () => crypto.ra
     return new Map(data.map((r) => [r.provider_bookmaker_key, r.id]));
   }
 
-  /** Provider event ids that already have snapshots (used to keep closing-odds imports idempotent). */
-  async function eventsWithSnapshots(sourceProvider, eventIds) {
+  /**
+   * Existing snapshot identities for provider events. Closing imports can be interrupted
+   * mid-event or mid-chunk, so event existence alone is not evidence of completeness.
+   */
+  async function existingSnapshotKeys(sourceProvider, eventIds) {
     const found = new Set();
-    // Small chunks: each event has ~20 snapshot rows and PostgREST caps responses at 1000 rows.
     for (const part of chunks([...new Set(eventIds)], 40)) {
       const rows = unwrap(
-        await db.from('odds_snapshots').select('provider_event_id').eq('source_provider', sourceProvider).in('provider_event_id', part),
+        await db.from('odds_snapshots')
+          .select('provider_event_id, bookmaker_id, market_code, selection_code, line, kind')
+          .eq('source_provider', sourceProvider)
+          .in('provider_event_id', part),
         'read existing snapshots',
       );
-      for (const r of rows) found.add(r.provider_event_id);
+      for (const r of rows) {
+        found.add([r.provider_event_id, r.bookmaker_id, r.market_code, r.selection_code, r.line ?? '', r.kind].join('|'));
+      }
     }
     return found;
   }
@@ -163,14 +170,30 @@ function createRepositories(db, { now = () => new Date(), uuid = () => crypto.ra
     if (!quotes.length) return { inserted: 0, skippedEvents: 0, batchId: null };
     const sourceProvider = quotes[0].sourceProvider;
     if (quotes.some((q) => q.sourceProvider !== sourceProvider)) throw new Error('insertOddsSnapshots: mixed providers');
+    const bookmakerIds = await ensureBookmakers(sourceProvider, quotes);
     let toInsert = quotes;
     let skippedEvents = 0;
     if (skipExistingEvents) {
-      const existing = await eventsWithSnapshots(sourceProvider, quotes.map((q) => q.providerEventId));
-      skippedEvents = existing.size;
-      toInsert = quotes.filter((q) => !existing.has(q.providerEventId));
+      const existing = await existingSnapshotKeys(sourceProvider, quotes.map((q) => q.providerEventId));
+      const identity = (q) => [
+        q.providerEventId,
+        bookmakerIds.get(q.bookmakerKey),
+        q.marketCode,
+        q.selectionCode,
+        q.line ?? '',
+        q.kind,
+      ].join('|');
+      // Keep one incoming row per logical snapshot identity and insert only missing rows.
+      const unique = new Map(quotes.map((q) => [identity(q), q]));
+      const expectedByEvent = new Map();
+      const presentByEvent = new Map();
+      for (const [key, q] of unique) {
+        expectedByEvent.set(q.providerEventId, (expectedByEvent.get(q.providerEventId) || 0) + 1);
+        if (existing.has(key)) presentByEvent.set(q.providerEventId, (presentByEvent.get(q.providerEventId) || 0) + 1);
+      }
+      skippedEvents = [...expectedByEvent].filter(([id, count]) => (presentByEvent.get(id) || 0) === count).length;
+      toInsert = [...unique].filter(([key]) => !existing.has(key)).map(([, q]) => q);
     }
-    const bookmakerIds = await ensureBookmakers(sourceProvider, toInsert);
     const batchId = uuid();
     const rows = toInsert.map((q) => ({
       fixture_id: fixtureIdByEvent.get(q.providerEventId) ?? null,
