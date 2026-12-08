@@ -71,6 +71,31 @@ test('closing-odds import is idempotent per provider event', async () => {
   assert.equal(db.table('odds_snapshots').length, 1);
 });
 
+test('closing-odds retry fills missing selections after a partial event import', async () => {
+  const db = createFakeDb();
+  const repo = createRepositories(db, { now: () => NOW, uuid });
+  const closing = ['HOME', 'DRAW', 'AWAY'].map((selectionCode, i) =>
+    quote('csv-partial', selectionCode, [2.1, 3.4, 3.8][i], {
+      sourceProvider: 'football_data_co_uk',
+      bookmakerKey: 'pinnacle',
+      kind: 'closing',
+    }),
+  );
+
+  // Simulate a process interruption after only two of the three Pinnacle selections landed.
+  await repo.insertOddsSnapshots(closing.slice(0, 2));
+  const retry = await repo.insertOddsSnapshots(closing, { skipExistingEvents: true });
+
+  assert.equal(retry.inserted, 1);
+  assert.equal(retry.skippedEvents, 0);
+  assert.deepEqual(db.table('odds_snapshots').map((r) => r.selection_code).sort(), ['AWAY', 'DRAW', 'HOME']);
+
+  const completeRetry = await repo.insertOddsSnapshots(closing, { skipExistingEvents: true });
+  assert.equal(completeRetry.inserted, 0);
+  assert.equal(completeRetry.skippedEvents, 1);
+  assert.equal(db.table('odds_snapshots').length, 3);
+});
+
 test('mixed providers in one snapshot batch are rejected', async () => {
   const repo = createRepositories(createFakeDb(), { now: () => NOW, uuid });
   await assert.rejects(repo.insertOddsSnapshots([quote('e1', 'HOME', 2), quote('e2', 'HOME', 2, { sourceProvider: 'x' })]));
