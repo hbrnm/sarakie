@@ -460,7 +460,7 @@ function createAnalysisStore(db) {
       const rows = unwrap(
         await db
           .from('line_candidates')
-          .select('id, rule_version, fixture_id, scope, selection_code, bookmaker_key, price, edge, kickoff_utc, created_at')
+          .select('id, rule_version, fixture_id, scope, selection_code, bookmaker_key, price, edge, kickoff_utc, pin_captured_at, created_at')
           .eq('status', 'LINE_VALUE')
           .order('id', { ascending: true })
           .range(from, from + PAGE - 1),
@@ -489,6 +489,7 @@ function createAnalysisStore(db) {
         price: num(c.price),
         edge: num(c.edge),
         kickoffUtc: new Date(c.kickoff_utc).toISOString(),
+        pinCapturedAt: c.pin_captured_at ? new Date(c.pin_captured_at).toISOString() : null,
         createdAt: new Date(c.created_at).toISOString(),
         outcome: o ? { result: o.result, clv: num(o.clv), closeEv: num(o.close_ev), profit: num(o.profit_per_unit) } : null,
       };

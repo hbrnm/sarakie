@@ -16,7 +16,8 @@ const HOUR = 3600000;
  */
 const LEAD_BUCKETS = Object.freeze(['lt12', 'h12to48', 'other']);
 function leadBucket(c) {
-  const h = (Date.parse(c.kickoffUtc) - Date.parse(c.createdAt)) / HOUR;
+  const capturedAt = c.pinCapturedAt || c.createdAt; // legacy rows fall back to scanner creation time
+  const h = (Date.parse(c.kickoffUtc) - Date.parse(capturedAt)) / HOUR;
   if (!Number.isFinite(h) || h < 0) return 'other';
   if (h < 12) return 'lt12';
   return h <= 48 ? 'h12to48' : 'other';
@@ -40,7 +41,7 @@ function lineReport(candidates, { now, ruleVersion = LINE_RULE_VERSION }) {
     const k = `${c.scope}|${c.fixtureId}|${c.selectionCode}`;
     if (!first.has(k)) first.set(k, c);
   }
-  const startMs = current.length ? Math.min(...current.map((c) => Date.parse(c.createdAt))) : null;
+  const startMs = current.length ? Math.min(...current.map((c) => Date.parse(c.pinCapturedAt || c.createdAt))) : null;
   const weeks = startMs === null ? 0 : (now.getTime() - startMs) / WEEK;
   const scopes = {};
   for (const scope of ['all', 'playable']) {
