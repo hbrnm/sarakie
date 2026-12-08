@@ -283,7 +283,7 @@ test('report: N_fixtures, clustered CI, current rule version only, and time-to-k
   assert.equal(a.byLead.other.clv, null);
   assert.deepEqual(['lt12', 'h12to48', 'h12to48', 'other', 'other'].map((b, i) => b === leadBucket({ createdAt: at(0), kickoffUtc: at([11.9, 12, 48, 49, -1][i]) })), [true, true, true, true, true]);
   // The actual Pinnacle capture timestamp takes precedence over delayed scanner creation.
-  assert.equal(leadBucket({ createdAt: at(0), pinCapturedAt: at(-30), kickoffUtc: at(20) }), 'h12to48');
+  assert.equal(leadBucket({ createdAt: at(10), pinCapturedAt: at(5), kickoffUtc: at(20) }), 'h12to48');
 
   // 150 rows from 75 fixtures, two perfectly correlated rows each: clustered CI is wider than the IID one.
   const many = Array.from({ length: 150 }, (_, i) => mk(i + 10, `g${i % 75}`, i < 75 ? 'HOME' : 'AWAY', 20, 0.02, (i % 75) % 2 ? 0.06 : -0.04));
