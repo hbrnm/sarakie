@@ -123,6 +123,7 @@ test('reports an upcoming fixture when the odds provider returns no correspondin
     away: 'Arsenal FC',
     kickoffUtc: at(20),
     reason: 'PROVIDER_EVENT_MISSING',
+    matchingReason: null,
   });
   assert.equal(epl.coverageDiagnostics.unmatchedProviderEvents.length, 0);
 });
