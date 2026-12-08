@@ -31,6 +31,8 @@ const TARGET_LEAGUES = [
   { code: 'SERIEA', country: 'Italy', name: 'Serie A' },
   { code: 'BUNDESLIGA', country: 'Germany', name: 'Bundesliga' },
   { code: 'LIGUE1', country: 'France', name: 'Ligue 1' },
+  { code: 'UCL', name: 'UEFA Champions League' },
+  { code: 'UEL', name: 'UEFA Europa League' },
 ];
 
 // Canonical FVIS markets → patterns for provider bet names (matched, not assumed).
@@ -155,9 +157,11 @@ async function main() {
 
   // 2. League discovery + seasons/coverage
   for (const target of TARGET_LEAGUES) {
-    const r = await get('/leagues', { country: target.country, name: target.name, type: 'league' });
+    const params = { name: target.name };
+    if (target.country) params.country = target.country;
+    const r = await get('/leagues', params);
     const match = (r.body && r.body.response || []).find(
-      (x) => x.league && x.league.name === target.name && x.country && x.country.name === target.country,
+      (x) => x.league && x.league.name === target.name && (!target.country || (x.country && x.country.name === target.country)),
     );
     if (!match) {
       report.leagues.push({ code: target.code, discovered: false, errors: r.errors });
