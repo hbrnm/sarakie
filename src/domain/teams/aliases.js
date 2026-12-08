@@ -54,6 +54,6 @@ module.exports = Object.freeze([
   ['Racing Club de Lens', 'Lens', 'RC Lens'],
   ['RC Strasbourg Alsace', 'Strasbourg'],
   // UEFA competitions (names seen in the live smoke test, 2026-10-15)
-  ['AEK Athens', 'AEK Athina', 'AEK Athina FC'],
+  ['AEK Athens', 'AEK Athina', 'AEK Athina FC', 'PAE AEK'],
   ['Sporting Lisbon', 'Sporting CP', 'Sporting Clube de Portugal'],
 ]);
