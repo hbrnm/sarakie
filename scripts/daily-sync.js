@@ -43,13 +43,13 @@ async function main() {
   await repo.insertRequestLog(requests);
   const usage = await budget.usage();
 
-  const fmt = (v) => (v === undefined ? '—' : typeof v === 'string' ? v : JSON.stringify(v).replace(/\\|/g, '/'));
+  const fmt = (v) => (v === undefined ? '—' : typeof v === 'string' ? v : JSON.stringify(v).replace(/\|/g, '/'));
   const lines = ['# Daily sync', '', '| Competition | Fixtures | Odds | Error |', '|---|---|---|---|'];
   for (const r of report) lines.push(`| ${r.code} | ${fmt(r.fixtures)} | ${fmt(r.odds)} | ${r.error || ''} |`);
   lines.push('', `Odds credits this month: ${usage.used} (scanner ${usage.scanner}, on-demand ${usage.on_demand}, other ${usage.other}); provider remaining: ${usage.providerRemaining ?? 'unknown'}`);
   lines.push(`Provider requests this run: ${requests.length}`);
-  console.log(lines.join('\\n'));
-  if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `${lines.join('\\n')}\\n`);
+  console.log(lines.join('\n'));
+  if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
   if (report.some((r) => r.error)) process.exit(1);
 }
 
