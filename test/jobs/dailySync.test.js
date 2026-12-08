@@ -126,4 +126,36 @@ test('reports an upcoming fixture when the odds provider returns no correspondin
     matchingReason: null,
   });
   assert.equal(epl.coverageDiagnostics.unmatchedProviderEvents.length, 0);
+  assert.equal(epl.coverageDiagnostics.eventListDiscovery.eventsReturned, 1);
+  assert.equal(epl.coverageDiagnostics.eventListDiscovery.missingFixtures[0].reason, 'PROVIDER_EVENT_NOT_LISTED');
+});
+
+test('classifies a missing-odds fixture when the events-only endpoint lists it', async () => {
+  const x = setup();
+  const original = x.fd.listFixtures;
+  x.fd.listFixtures = async (args) => {
+    const result = await original(args);
+    if (args.competitionCode !== 'EPL') return result;
+    return { ...result, fixtures: [...result.fixtures, fx('1002', 'EPL', MUN, ARS, at(20))] };
+  };
+  x.odds.listEvents = async ({ competitionCode }) => ({
+    events: [{
+      providerEventId: 'ev-without-odds',
+      competitionCode,
+      kickoffUtc: at(20),
+      homeTeamName: 'Manchester United',
+      awayTeamName: 'Arsenal',
+    }],
+    credits: { last: 0 },
+  });
+
+  const report = await dailySync({ fd: x.fd, odds: x.odds, repo: x.repo, now: () => NOW });
+  const epl = report.find((r) => r.code === 'EPL');
+  const diagnostic = epl.coverageDiagnostics.eventListDiscovery.missingFixtures[0];
+
+  assert.equal(diagnostic.reason, 'PROVIDER_EVENT_LISTED_WITHOUT_ODDS');
+  assert.equal(diagnostic.providerEventId, 'ev-without-odds');
+  const eventRow = x.db.table('odds_events').find((e) => e.provider_event_id === 'ev-without-odds');
+  assert.ok(eventRow);
+  assert.equal(x.db.table('odds_event_links').some((link) => link.provider_event_id === 'ev-without-odds'), true);
 });
