@@ -76,5 +76,6 @@ test('alias table has no name in two groups', () => {
 test('UEFA aliases seen in the live smoke test', () => {
   const m = createTeamMatcher([{ id: 'a', names: ['AEK Athína FC'] }, { id: 's', names: ['Sporting Clube de Portugal', 'Sporting CP'] }]);
   assert.equal(m.match('AEK Athens').teamId, 'a');
+  assert.equal(m.match('PAE AEK').teamId, 'a');
   assert.equal(m.match('Sporting Lisbon').teamId, 's');
 });
