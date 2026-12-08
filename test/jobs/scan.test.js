@@ -36,7 +36,7 @@ test('scanner analyses upcoming fixtures, records predictions and sends one dige
   const text = sender.sent[0].text;
   assert.equal(sender.sent[1].text, text);
   // Short summary first (line shopping, D-24), then the details. The seed has no Pinnacle odds: no picks.
-  assert.match(text, /^FVIS — scanare zilnică .*\n\nSELECȚIILE ZILEI \(LINE_VALUE · Unibet\)\nNiciuna azi la Unibet\.\nToate casele din sursă: 0 candidate .*\n.*FVIS nu dă sfaturi de pariere\.\nRezultatele testului: \/clv\n(?:\nDIAGNOSTIC LINE SHOPPING\n[\\s\\S]*?)?\nDETALII\n/);
+  assert.match(text, /^FVIS — scanare zilnică .*\n\nSELECȚIILE ZILEI \(LINE_VALUE · Unibet\)\nNiciuna azi la Unibet\.\nToate casele din sursă: 0 candidate .*\n.*FVIS nu dă sfaturi de pariere\.\nRezultatele testului: \/clv\n(?:\nDIAGNOSTIC LINE SHOPPING\n[\s\S]*?)?\nDETALII\n/);
   assert.match(text, /QUALIFIED este suspendat, backtestul nu arată valoare reală \(D-23\)/);
   // Insufficient rows remain visible in the digest/report but are excluded from paper results.
   assert.equal(fake.table('line_candidates').length, 0);
