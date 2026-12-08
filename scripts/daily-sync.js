@@ -19,14 +19,6 @@ async function main() {
     }
   }
 
-  // Temporary, non-secret diagnostic: print only the Supabase project ref.
-  const supabaseHost = new URL(env.SUPABASE_URL).hostname;
-  const supabaseProjectRef = supabaseHost.endsWith('.supabase.co')
-    ? supabaseHost.slice(0, -'.supabase.co'.length)
-    : 'unrecognized-host';
-  const expectedProjectRef = 'oyfznftillyxhsaxaxnw';
-  console.log(`[diagnostic] Supabase project target: ${supabaseProjectRef === expectedProjectRef ? 'MATCH' : 'MISMATCH'} (ref: ${supabaseProjectRef})`);
-
   const db = createSupabase({ url: env.SUPABASE_URL, serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY });
   const repo = createRepositories(db);
   const budget = createCreditBudget({ store: createSupabaseCreditStore(db) });
