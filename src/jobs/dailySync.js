@@ -126,6 +126,46 @@ async function dailySync({ fd, odds, repo, now = () => new Date(), oddsHorizonHo
             })),
           };
         }
+
+        // If a fixture has no odds event, use the provider's events-only endpoint
+        // to distinguish "event exists but has no odds" from "event not listed".
+        if (missing.length) {
+          try {
+            const discovery = await odds.listEvents({ competitionCode: comp.code });
+            await repo.upsertOddsEvents(ODDS, discovery.events);
+            const discovered = linkEventsToFixtures({ events: discovery.events, fixtures: missing, matcher });
+            const linksByFixture = new Map(discovered.links.map((link) => [link.providerFixtureId, link]));
+            const discoveryLinks = discovered.links
+              .filter((link) => saved.has(link.providerFixtureId))
+              .map((link) => ({ providerEventId: link.providerEventId, fixtureId: saved.get(link.providerFixtureId) }));
+            await repo.linkOddsEvents(ODDS, discoveryLinks);
+            entry.coverageDiagnostics.eventListDiscovery = {
+              eventsReturned: discovery.events.length,
+              credits: discovery.credits?.last ?? null,
+              missingFixtures: missing.map((f) => {
+                const linked = linksByFixture.get(f.providerFixtureId);
+                const nearby = discovered.unlinked.find((u) =>
+                  Math.abs(Date.parse(f.kickoffUtc) - Date.parse(u.event.kickoffUtc)) <= 180 * 60000,
+                );
+                return {
+                  providerFixtureId: f.providerFixtureId,
+                  home: f.home.name,
+                  away: f.away.name,
+                  kickoffUtc: f.kickoffUtc,
+                  reason: linked
+                    ? 'PROVIDER_EVENT_LISTED_WITHOUT_ODDS'
+                    : nearby
+                      ? 'PROVIDER_EVENT_LISTED_UNMATCHED'
+                      : 'PROVIDER_EVENT_NOT_LISTED',
+                  providerEventId: linked?.providerEventId || nearby?.event.providerEventId || null,
+                  matchingReason: nearby?.reason || null,
+                };
+              }),
+            };
+          } catch (err) {
+            entry.coverageDiagnostics.eventListDiscoveryError = String(err.code || 'ERROR') + ': ' + err.message;
+          }
+        }
         const mapped = [];
         for (const name of new Set(r.events.flatMap((e) => [e.homeTeamName, e.awayTeamName]))) {
           const m = matcher.match(name);
