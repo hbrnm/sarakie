@@ -103,6 +103,22 @@ async function dailySync({ fd, odds, repo, now = () => new Date(), oddsHorizonHo
           ),
         );
         if (missing.length || nearbyUnlinked.length) {
+          const eventsEndpointCheck = [];
+          if (missing.length) {
+            // The /events endpoint is quota-free and distinguishes an event without odds
+            // from an event that the odds provider does not list at all.
+            const catalog = await odds.listEvents({ competitionCode: comp.code });
+            const catalogMatches = linkEventsToFixtures({ events: catalog.events, fixtures: missing, matcher }).links;
+            const catalogFixtureRefs = new Set(catalogMatches.map((link) => link.providerFixtureId));
+            for (const fixture of missing) {
+              eventsEndpointCheck.push({
+                providerFixtureId: fixture.providerFixtureId,
+                status: catalogFixtureRefs.has(fixture.providerFixtureId)
+                  ? 'EVENT_LISTED_WITHOUT_ODDS'
+                  : 'EVENT_NOT_LISTED',
+              });
+            }
+          }
           entry.coverageDiagnostics = {
             missingFixtureOddsEvents: missing.map((f) => {
               const nearby = unlinked.find((u) =>
@@ -124,6 +140,7 @@ async function dailySync({ fd, odds, repo, now = () => new Date(), oddsHorizonHo
               kickoffUtc: u.event.kickoffUtc,
               reason: u.reason,
             })),
+            eventsEndpointCheck,
           };
         }
         const mapped = [];
