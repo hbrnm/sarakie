@@ -104,13 +104,19 @@ async function dailySync({ fd, odds, repo, now = () => new Date(), oddsHorizonHo
         );
         if (missing.length || nearbyUnlinked.length) {
           entry.coverageDiagnostics = {
-            missingFixtureOddsEvents: missing.map((f) => ({
-              providerFixtureId: f.providerFixtureId,
-              home: f.home.name,
-              away: f.away.name,
-              kickoffUtc: f.kickoffUtc,
-              reason: 'PROVIDER_EVENT_MISSING',
-            })),
+            missingFixtureOddsEvents: missing.map((f) => {
+              const nearby = unlinked.find((u) =>
+                Math.abs(Date.parse(f.kickoffUtc) - Date.parse(u.event.kickoffUtc)) <= 180 * 60000,
+              );
+              return {
+                providerFixtureId: f.providerFixtureId,
+                home: f.home.name,
+                away: f.away.name,
+                kickoffUtc: f.kickoffUtc,
+                reason: nearby ? 'PROVIDER_EVENT_UNMATCHED' : 'PROVIDER_EVENT_MISSING',
+                matchingReason: nearby ? nearby.reason : null,
+              };
+            }),
             unmatchedProviderEvents: nearbyUnlinked.map((u) => ({
               providerEventId: u.event.providerEventId,
               home: u.event.homeTeamName,
