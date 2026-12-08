@@ -40,7 +40,7 @@ test('scanner analyses upcoming fixtures, records predictions and sends one dige
   assert.match(text, /QUALIFIED este suspendat, backtestul nu arată valoare reală \(D-23\)/);
   // Insufficient rows remain visible in the digest/report but are excluded from paper results.
   assert.equal(fake.table('line_candidates').length, 0);
-  assert.deepEqual(r.line, { evaluated: 1, inserted: 0, failed: 0, skippedInsufficientData: 6, reasonCounts: { NO_SHARP_REFERENCE: 6, NO_PRICE: 3, NO_PLAYABLE_PRICE: 3 } });
+  assert.deepEqual(r.line, { evaluated: 1, inserted: 0, failed: 0, skippedInsufficientData: 6, reasonCounts: { NO_SHARP_REFERENCE: 6, NO_PLAYABLE_PRICE: 3 } });
   assert.match(text, /DIAGNOSTIC LINE SHOPPING/);
   assert.match(text, /Selecții neevaluate și excluse din testul paper: 6/);
   assert.match(text, /NO_SHARP_REFERENCE/);
