@@ -42,7 +42,10 @@ function setup({ budgetDenied = false } = {}) {
     listCompetitions: async () => ['EPL', 'SERIEA', 'UCL', 'UEL'].map((c) => ({ competitionCode: c, sourceProvider: 'the_odds_api', providerCompetitionId: `soccer_${c}`, providerName: c })),
     listEvents: async ({ competitionCode }) => {
       oddsCalls.push(`events:${competitionCode}`);
-      return { events: [{ providerEventId: 'uel1', competitionCode, kickoffUtc: at(200), homeTeamName: 'Roma', awayTeamName: 'Ajax' }], credits: { last: 0 } };
+      const event = competitionCode === 'EPL'
+        ? { providerEventId: 'catalog1', competitionCode, kickoffUtc: at(20), homeTeamName: 'Manchester United', awayTeamName: 'Arsenal' }
+        : { providerEventId: 'uel1', competitionCode, kickoffUtc: at(200), homeTeamName: 'Roma', awayTeamName: 'Ajax' };
+      return { events: [event], credits: { last: 0 } };
     },
     getFeaturedOdds: async ({ competitionCode, purpose }) => {
       oddsCalls.push(`featured:${competitionCode}:${purpose}`);
@@ -125,5 +128,9 @@ test('reports an upcoming fixture when the odds provider returns no correspondin
     reason: 'PROVIDER_EVENT_MISSING',
     matchingReason: null,
   });
+  assert.deepEqual(epl.coverageDiagnostics.eventsEndpointCheck, [
+    { providerFixtureId: '1002', status: 'EVENT_LISTED_WITHOUT_ODDS' },
+  ]);
   assert.equal(epl.coverageDiagnostics.unmatchedProviderEvents.length, 0);
+  assert.ok(x.oddsCalls.includes('events:EPL'));
 });
