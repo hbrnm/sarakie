@@ -56,6 +56,80 @@ function percentile(values, p) {
   return sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)];
 }
 
+
+const EXCLUDED_BOOKS = new Set(['pinnacle', 'betfair_ex_eu', 'matchbook', 'market_average', 'market_maximum']);
+const PLAYABLE_PREFIXES = ['unibet'];
+const LINE_RULE = { minEdge: 0.03, minPriceOverMedian: 1.03, minOdds: 1.3, maxOdds: 6, minPrices: 5, minLeadTimeMinutes: 30 };
+
+function liveEligibility(rows, bookKey, kickoffUtc, now, freshMinutes) {
+  const cutoff = now.getTime() - freshMinutes * 60000;
+  const fresh = rows.filter((s) => s.market_code === '1X2' &&
+    Number.isFinite(Date.parse(s.captured_at)) && Date.parse(s.captured_at) >= cutoff &&
+    Date.parse(s.captured_at) <= now.getTime() && Number(s.decimal_odds) > 1 && Number(s.decimal_odds) <= 1000);
+  const pin = fresh.filter((s) => (bookKey.get(s.bookmaker_id) || '') === 'pinnacle');
+  const byTime = new Map();
+  for (const q of pin) {
+    if (!byTime.has(q.captured_at)) byTime.set(q.captured_at, new Set());
+    byTime.get(q.captured_at).add(q.selection_code);
+  }
+  const times = [...byTime.keys()].filter((t) => ['HOME', 'DRAW', 'AWAY'].every((s) => byTime.get(t).has(s)))
+    .sort((a, b) => Date.parse(b) - Date.parse(a));
+  if (!times.length) return { all: 0, playable: 0, reasons: { NO_SHARP_REFERENCE: 3 } };
+  const capturedAt = times[0];
+  const leadOk = Date.parse(kickoffUtc) - Date.parse(capturedAt) >= LINE_RULE.minLeadTimeMinutes * 60000;
+  const latest = new Map();
+  for (const q of fresh) {
+    const key = bookKey.get(q.bookmaker_id) || '';
+    if (EXCLUDED_BOOKS.has(key)) continue;
+    const k = `${key}|${q.selection_code}`;
+    const old = latest.get(k);
+    if (!old || Date.parse(q.captured_at) > Date.parse(old.captured_at) ||
+      (q.captured_at === old.captured_at && q.id > old.id)) latest.set(k, q);
+  }
+  const results = { all: 0, playable: 0, reasons: {} };
+  for (const selection of ['HOME', 'DRAW', 'AWAY']) {
+    const prices = [...latest.values()].filter((q) => q.selection_code === selection);
+    const pinSet = pin.filter((q) => q.captured_at === capturedAt && q.selection_code === selection);
+    const pinOdds = Number(pinSet[0]?.decimal_odds);
+    // Match the production engine's power de-vig method.
+    const pinOddsSet = ['HOME', 'DRAW', 'AWAY'].map((s) => Number(pin.find((q) => q.captured_at === capturedAt && q.selection_code === s)?.decimal_odds));
+    let lo = 0.01, hi = 10;
+    for (let i = 0; i < 80; i += 1) {
+      const mid = (lo + hi) / 2;
+      const sum = pinOddsSet.reduce((acc, odd) => acc + Math.pow(1 / odd, mid), 0);
+      if (sum > 1) lo = mid; else hi = mid;
+    }
+    const k = (lo + hi) / 2;
+    const fair = Math.pow(1 / pinOdds, k);
+    const sorted = prices.slice().sort((a, b) => Number(b.decimal_odds) - Number(a.decimal_odds) || String(bookKey.get(a.bookmaker_id)).localeCompare(String(bookKey.get(b.bookmaker_id))));
+    const bestAll = sorted[0] || null;
+    const playable = sorted.find((q) => PLAYABLE_PREFIXES.some((prefix) => {
+      const key = bookKey.get(q.bookmaker_id) || '';
+      return key === prefix || key.startsWith(`${prefix}_`);
+    })) || null;
+    for (const [scope, best] of [['all', bestAll], ['playable', playable]]) {
+      const other = prices.filter((q) => q !== best).map((q) => Number(q.decimal_odds)).sort((a, b) => a - b);
+      const n = prices.length;
+      const med = other.length ? (other.length % 2 ? other[(other.length - 1) / 2] : (other[other.length / 2 - 1] + other[other.length / 2]) / 2) : null;
+      const odds = best ? Number(best.decimal_odds) : NaN;
+      const edge = fair * odds - 1;
+      const reasons = [];
+      if (!best) reasons.push(scope === 'all' ? 'NO_PRICE' : 'NO_PLAYABLE_PRICE');
+      if (best && edge <= 0) reasons.push('NO_VALUE');
+      else if (best) {
+        if (edge < LINE_RULE.minEdge) reasons.push('EDGE_BELOW_MIN');
+        if (med !== null && odds < LINE_RULE.minPriceOverMedian * med) reasons.push('SHARP_OUTLIER');
+        if (odds < LINE_RULE.minOdds || odds > LINE_RULE.maxOdds) reasons.push('ODDS_OUT_OF_RANGE');
+        if (n < LINE_RULE.minPrices) reasons.push('THIN_MARKET');
+        if (!leadOk) reasons.push('KICKOFF_TOO_CLOSE');
+      }
+      if (best && edge > 0 && reasons.length === 0) results[scope] += 1;
+      for (const reason of reasons) results.reasons[reason] = (results.reasons[reason] || 0) + 1;
+    }
+  }
+  return results;
+}
+
 function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinutes = FRESH_MINUTES) {
   const bookKey = new Map(bookmakers.map((b) => [b.id, String(b.provider_bookmaker_key || '').toLowerCase()]));
   const linksByFixture = new Map();
@@ -105,6 +179,7 @@ function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinut
       fresh1X2Quotes: oneXTwo.length,
       freshBookmakers: books.size,
       pinnacleComplete: pinComplete,
+      eligibility: liveEligibility(rows, bookKey, fixture.kickoff_utc, now, freshMinutes),
     };
   });
 
@@ -123,6 +198,8 @@ function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinut
       ready: counts.READY,
       states: counts,
       avgFreshBookmakers: set.length ? set.reduce((sum, x) => sum + x.freshBookmakers, 0) / set.length : null,
+      eligibleAll: set.reduce((sum, x) => sum + x.eligibility.all, 0),
+      eligiblePlayable: set.reduce((sum, x) => sum + x.eligibility.playable, 0),
     };
   }
   const lags = snapshots.filter((s) => s.source_timestamp && s.captured_at).map((s) =>
@@ -146,11 +223,11 @@ function markdown(report) {
     '',
     `Freshness threshold: ${report.range.freshMinutes} minutes. Look-ahead: ${HOURS} hours.`,
     '',
-    '| Window | Fixtures | Linked | Fresh quotes | Complete fresh Pinnacle 1X2 | Ready | Avg. fresh bookmakers |',
-    '|---|---:|---:|---:|---:|---:|---:|',
+    '| Window | Fixtures | Linked | Fresh quotes | Complete fresh Pinnacle 1X2 | Ready | Avg. fresh bookmakers | Eligible all | Eligible playable |',
+    '|---|---:|---:|---:|---:|---:|---:|---:|---:|',
   ];
   for (const [window, x] of Object.entries(report.windows)) {
-    lines.push(`| ${window} | ${x.fixtures} | ${x.linked} | ${x.withFreshQuotes} | ${x.withCompleteFreshPinnacle} | ${x.ready} | ${x.avgFreshBookmakers === null ? 'n/a' : x.avgFreshBookmakers.toFixed(1)} |`);
+    lines.push(`| ${window} | ${x.fixtures} | ${x.linked} | ${x.withFreshQuotes} | ${x.withCompleteFreshPinnacle} | ${x.ready} |  ${x.avgFreshBookmakers === null ? 'n/a' : x.avgFreshBookmakers.toFixed(1)} | ${x.eligibleAll} | ${x.eligiblePlayable} |`);
   }
   lines.push('', '## Missing-data classification', '');
   lines.push('| Window | No provider link | Link without snapshots | No fresh quotes | No complete fresh Pinnacle 1X2 |', '|---|---:|---:|---:|---:|');
@@ -164,7 +241,8 @@ function markdown(report) {
   for (const f of report.fixtures) {
     lines.push(`| ${f.competition} | ${f.kickoffUtc} | ${f.state} | ${f.linkedEvents} | ${f.freshQuotes} | ${f.freshBookmakers} | ${f.pinnacleComplete ? 'yes' : 'no'} |`);
   }
-  lines.push('', 'Interpretation: READY means benchmark data is present (linked event, fresh quotes, complete fresh Pinnacle 1X2). It does not assert the five-book minimum or Unibet availability required by the live line-shopping rules, and it is not a bet recommendation.');
+  lines.push('', 'Operational eligibility uses the current provisional line-shopping gates: 3% edge, 3% over the median of other books, odds 1.30–6.00, at least 5 non-excluded prices, at least 30 minutes to kickoff, and a complete fresh Pinnacle 1X2 reference. Playable eligibility additionally requires an Unibet-family quote (current PO proxy; country/site equivalence is not verified). These are diagnostic counts, not recommendations.', '');
+  lines.push('', 'Interpretation: READY means benchmark data is present (linked event, fresh quotes, complete fresh Pinnacle 1X2). The separate eligibility columns above apply those provisional gates; and it is not a bet recommendation.');
   return lines.join('\n');
 }
 
@@ -189,7 +267,7 @@ async function main() {
   const eventIds = links.map((x) => x.provider_event_id);
   const [byFixture, byEvent, bookmakers] = await Promise.all([
     rowsForIds(db, 'odds_snapshots', 'fixture_id', fixtureIds,
-      'id, fixture_id, provider_event_id, bookmaker_id, market_code, selection_code, captured_at, source_timestamp',
+      'id, fixture_id, provider_event_id, bookmaker_id, market_code, selection_code, decimal_odds, captured_at, source_timestamp',
       [['eq', 'source_provider', 'the_odds_api'], ['eq', 'kind', 'pre_match']]),
     rowsForIds(db, 'odds_snapshots', 'provider_event_id', eventIds,
       'id, fixture_id, provider_event_id, bookmaker_id, market_code, selection_code, captured_at, source_timestamp',
@@ -213,4 +291,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { summarize, markdown };
+module.exports = { summarize, markdown, liveEligibility };

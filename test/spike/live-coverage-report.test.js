@@ -52,3 +52,30 @@ test('markdown report is self-describing and warns that READY is not a bet recom
   assert.match(md, /No complete fresh Pinnacle 1X2/);
   assert.match(md, /not a bet recommendation/);
 });
+
+test('live eligibility applies production gates and distinguishes playable Unibet scope', () => {
+  const { liveEligibility } = require('../../spike/live-coverage-report');
+  const books = [
+    { id: 1, provider_bookmaker_key: 'pinnacle' },
+    { id: 2, provider_bookmaker_key: 'betano' },
+    { id: 3, provider_bookmaker_key: 'gsbet' },
+    { id: 4, provider_bookmaker_key: 'superbet' },
+    { id: 5, provider_bookmaker_key: 'mrbit' },
+    { id: 6, provider_bookmaker_key: 'unibet_se' },
+  ];
+  const bookKey = new Map(books.map((b) => [b.id, b.provider_bookmaker_key]));
+  const captured = '2026-12-09T07:30:00.000Z';
+  const pin = [2.0, 3.5, 4.0];
+  const other = [2.2, 3.8, 4.5];
+  const selections = ['HOME', 'DRAW', 'AWAY'];
+  const snapshots = [
+    ...selections.map((selection_code, i) => ({ id: i + 1, bookmaker_id: 1, selection_code, decimal_odds: pin[i], market_code: '1X2', captured_at: captured })),
+    ...books.slice(1).flatMap((b, j) => selections.map((selection_code, i) => ({
+      id: 10 + j * 3 + i, bookmaker_id: b.id, selection_code, decimal_odds: j === 4 ? other[i] + 0.15 : other[i] - (j * 0.02),
+      market_code: '1X2', captured_at: captured,
+    }))),
+  ];
+  const result = liveEligibility(snapshots, bookKey, '2026-12-09T12:00:00.000Z', NOW, 360);
+  assert.equal(result.all, 3);
+  assert.equal(result.playable, 3);
+});
