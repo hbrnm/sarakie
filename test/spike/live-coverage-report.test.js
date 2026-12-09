@@ -45,7 +45,7 @@ test('coverage report resolves event-linked snapshots and classifies missing dat
   assert.equal(report.windows['168h'].states.OUTSIDE_COLLECTION_TRIGGER, 1);
   assert.equal(report.timestampLagMinutes.n, 4);
   const laligaHome = report.eligibilityByCompetition.find((x) =>
-    x.competition === 'LALIGA' && x.selectionCode === 'HOME' && x.scope === 'all');
+    x.competition === 'LALIGA' && x.selectionCode === 'HOME' && x.scope === 'all_feed');
   assert.ok(laligaHome);
   assert.equal(laligaHome.WATCHLIST, 1);
   assert.equal(laligaHome.reasonCounts.THIN_MARKET, 1);
