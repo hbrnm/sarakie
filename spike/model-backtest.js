@@ -458,18 +458,18 @@ function valueSim(records, model, book) {
  * beats it by at least `edge`. Judged like valueSim: ROI, CLV against the best closing price,
  * close-EV against the de-vigged Pinnacle close.
  */
-function lineShopSim(records, source, edge) {
+function lineShopSim(records, source, edge, market = 'all') {
   const bets = [];
   for (const r of records) {
     const o = r.m.odds;
     const p1x2 = source === 'pin' ? devig(o.pinPre) : validOdds(o.avgPre) ? devig(o.avgPre) : null;
-    const outs = [0, 1, 2].map((i) => ({ p: p1x2 ? p1x2[i] : NaN, pre: o.maxPre[i], close: o.maxClose[i], pc: vec(r.preds.PIN_CLOSE)[i], win: outcome(r.m) === i }));
-    if (r.ouOk && validOdds(o.ouMaxPre) && validOdds(o.ouMaxClose)) {
+    const outs = market === 'ou' ? [] : [0, 1, 2].map((i) => ({ market: '1X2', p: p1x2 ? p1x2[i] : NaN, pre: o.maxPre[i], close: o.maxClose[i], pc: vec(r.preds.PIN_CLOSE)[i], win: outcome(r.m) === i }));
+    if (market !== '1x2' && r.ouOk && validOdds(o.ouMaxPre) && validOdds(o.ouMaxClose)) {
       const src = source === 'pin' ? o.ouPinPre : o.ouAvgPre;
       const pOu = validOdds(src) ? devig(src) : [NaN, NaN];
       const pc = r.preds.PIN_CLOSE.over;
-      outs.push({ p: pOu[0], pre: o.ouMaxPre[0], close: o.ouMaxClose[0], pc, win: isOver(r.m) === 1 });
-      outs.push({ p: pOu[1], pre: o.ouMaxPre[1], close: o.ouMaxClose[1], pc: 1 - pc, win: isOver(r.m) === 0 });
+      outs.push({ market: 'OU2.5', p: pOu[0], pre: o.ouMaxPre[0], close: o.ouMaxClose[0], pc, win: isOver(r.m) === 1 });
+      outs.push({ market: 'OU2.5', p: pOu[1], pre: o.ouMaxPre[1], close: o.ouMaxClose[1], pc: 1 - pc, win: isOver(r.m) === 0 });
     }
     for (const s of outs) {
       if (!Number.isFinite(s.p) || !(s.pre > 1) || !(s.close > 1)) continue;
@@ -477,6 +477,7 @@ function lineShopSim(records, source, edge) {
       if (ev < edge || s.pre < RULE.oddsMin || s.pre > RULE.oddsMax) continue;
       bets.push({
         cluster: `${r.m.competitionCode}|${r.m.ko}|${r.m.homeTeamId}|${r.m.awayTeamId}`,
+        market: s.market,
         profit: s.win ? s.pre - 1 : -1,
         clv: s.pre / s.close - 1,
         closeEv: s.pc * s.pre - 1,
@@ -609,6 +610,13 @@ async function main() {
       lineShop.push({ source, edge, set: 'test', ...lineShopSim(test, source, edge) });
     }
   }
+  const lineShopSegments = [];
+  for (const source of ['pin', 'avg']) for (const edge of [0.02, 0.05]) {
+    for (const market of ['1x2', 'ou']) {
+      for (const league of LEAGUES) lineShopSegments.push({ source, edge, market, dimension: 'league', group: league, ...lineShopSim(test.filter((r) => r.m.competitionCode === league), source, edge, market) });
+      for (const season of [...new Set(test.map((r) => r.m.season))].sort()) lineShopSegments.push({ source, edge, market, dimension: 'season', group: String(season), ...lineShopSim(test.filter((r) => r.m.season === season), source, edge, market) });
+    }
+  }
   const rhoTest = mean(test.map((r) => r.rho[XI_GRID.indexOf(Number(best.DC.split('=')[1]))]));
 
   const result = {
@@ -630,6 +638,7 @@ async function main() {
     calibration: calib,
     value,
     lineShop,
+    lineShopSegments,
     uncertainty: { selectionMetricIntervals: 'fixture-cluster bootstrap 95% CI', iterations: 2000 },
     rule: RULE,
     meanRhoTest: rhoTest,
@@ -702,6 +711,10 @@ function summary(r, report, label) {
   L.push('Probability = de-vigged pre-match market (pin = Pinnacle, avg = market average); price = best pre-match price across books (Max); taken when p × price − 1 ≥ edge and price 1.3–6; 1X2 and O/U 2.5. CLV against the best closing price; close-EV against the de-vigged Pinnacle close.', '');
   L.push('| Source | Edge | Set | Bets | mean EV vs source | ROI [95% CI] | mean CLV | beat close | close-EV [95% CI] |', '|---|---|---|---|---|---|---|---|---|');
   for (const s of r.lineShop) L.push(`| ${s.source} | ${spc(s.edge)} | ${s.set} | ${s.bets} | ${spc(s.meanModelEv)} | ${spc(s.roi)} ${ci(s.roiCI, spc)} | ${spc(s.meanClv)} | ${pc(s.beatClose)} | ${spc(s.closeEv)} ${ci(s.closeEvCI, spc)} |`);
+  L.push('', '## Line shopping — breakdown by league, season and market', '');
+  L.push('Independent test set only. 1X2 and O/U 2.5 are reported separately; confidence intervals use fixture-cluster bootstrap. Small samples are descriptive, not promotion evidence.', '');
+  L.push('| Source | Edge | Market | Dimension | Group | Bets | ROI | CLV | Close-EV [95% CI] |', '|---|---:|---|---|---|---:|---:|---:|---|');
+  for (const s of (r.lineShopSegments || [])) L.push(`| ${s.source} | ${spc(s.edge)} | ${s.market} | ${s.dimension} | ${s.group} | ${s.bets} | ${spc(s.roi)} | ${spc(s.meanClv)} | ${spc(s.closeEv)} [${spc(s.closeEvCI[0])}, ${spc(s.closeEvCI[1])}] |`);
   L.push('');
   return L.join('\n');
 }
