@@ -55,6 +55,26 @@ test('scanner analyses upcoming fixtures, records predictions and sends one dige
   assert.doesNotMatch(text, /Ambele marchează/); // not fetched by the scanner (D-11), never highlighted
 });
 
+test('scanner default horizon covers the full seven-day upcoming slate', async () => {
+  const { store } = seed();
+  let fixtureWindow;
+  let cupWindow;
+  const tracked = {
+    ...store,
+    upcomingFixtures: async (args) => {
+      fixtureWindow = args;
+      return store.upcomingFixtures(args);
+    },
+    upcomingOddsEvents: async (args) => {
+      cupWindow = args;
+      return store.upcomingOddsEvents(args);
+    },
+  };
+  await scan({ store: tracked, now: () => NOW });
+  assert.equal((fixtureWindow.to.getTime() - fixtureWindow.from.getTime()) / 3600000, 168);
+  assert.equal((cupWindow.to.getTime() - cupWindow.from.getTime()) / 3600000, 168);
+});
+
 test('a duplicated run on the same day sends no second digest and records nothing new', async () => {
   const { fake, store } = seed();
   const first = fakeSender();
