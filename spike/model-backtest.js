@@ -475,7 +475,13 @@ function lineShopSim(records, source, edge) {
       if (!Number.isFinite(s.p) || !(s.pre > 1) || !(s.close > 1)) continue;
       const ev = s.p * s.pre - 1;
       if (ev < edge || s.pre < RULE.oddsMin || s.pre > RULE.oddsMax) continue;
-      bets.push({ profit: s.win ? s.pre - 1 : -1, clv: s.pre / s.close - 1, closeEv: s.pc * s.pre - 1, ev });
+      bets.push({
+        cluster: `${r.m.competitionCode}|${r.m.ko}|${r.m.homeTeamId}|${r.m.awayTeamId}`,
+        profit: s.win ? s.pre - 1 : -1,
+        clv: s.pre / s.close - 1,
+        closeEv: s.pc * s.pre - 1,
+        ev,
+      });
     }
   }
   const profits = bets.map((b) => b.profit);
@@ -707,4 +713,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { fitPoisson, predictPoisson, tau, devig, parseMatches, bootCI, bootClusterCI };
+module.exports = { fitPoisson, predictPoisson, tau, devig, parseMatches, bootCI, bootClusterCI, lineShopSim };
