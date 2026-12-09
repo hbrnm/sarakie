@@ -45,7 +45,7 @@ test('coverage report resolves event-linked snapshots and classifies missing dat
   assert.equal(report.windows['168h'].states.OUTSIDE_COLLECTION_TRIGGER, 1);
   assert.equal(report.timestampLagMinutes.n, 4);
   const laligaHome = report.eligibilityByCompetition.find((x) =>
-    x.competition === 'LALIGA' && x.selectionCode === 'HOME' && x.scope === 'all');
+    x.competition === 'LALIGA' && x.selectionCode === 'HOME' && x.scope === 'all_feed');
   assert.ok(laligaHome);
   assert.equal(laligaHome.WATCHLIST, 1);
   assert.equal(laligaHome.reasonCounts.THIN_MARKET, 1);
@@ -63,7 +63,7 @@ test('markdown report is self-describing and warns that READY is not a bet recom
   assert.match(md, /\b(?:not|neither)\b.*\bbet recommendation\b/);
 });
 
-test('live eligibility applies production gates and distinguishes playable Unibet scope', () => {
+test('live eligibility applies production gates and distinguishes Unibet-family proxy scope', () => {
   const { liveEligibility } = require('../../spike/live-coverage-report');
   const books = [
     { id: 1, provider_bookmaker_key: 'pinnacle' },
@@ -86,6 +86,6 @@ test('live eligibility applies production gates and distinguishes playable Unibe
     }))),
   ];
   const result = liveEligibility(snapshots, bookKey, '2026-12-09T12:00:00.000Z', NOW, 360);
-  assert.equal(result.all, 3);
-  assert.equal(result.playable, 3);
+  assert.equal(result.allFeed, 3);
+  assert.equal(result.unibetFamilyProxy, 3);
 });

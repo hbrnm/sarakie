@@ -76,14 +76,14 @@ function liveEligibility(rows, bookKey, kickoffUtc, now, freshMinutes) {
   }));
   const { reference, selections } = evaluateLineShopping({ quotes, kickoffUtc, now, config });
   const detail = selections.map((s) => ({
-    selectionCode: s.selectionCode, scope: s.scope, status: s.status,
+    selectionCode: s.selectionCode, scope: s.scope === 'playable' ? 'unibet_family_proxy' : 'all_feed', status: s.status,
     reasonCodes: s.reasonCodes, edge: s.edge, bookmakerKey: s.bookmakerKey,
     price: s.price, medianPrice: s.medianPrice, nPrices: s.nPrices,
     pinCapturedAt: s.pinCapturedAt,
   }));
   return {
-    all: detail.filter((s) => s.scope === 'all' && s.status === 'LINE_VALUE').length,
-    playable: detail.filter((s) => s.scope === 'playable' && s.status === 'LINE_VALUE').length,
+    allFeed: detail.filter((s) => s.scope === 'all_feed' && s.status === 'LINE_VALUE').length,
+    unibetFamilyProxy: detail.filter((s) => s.scope === 'unibet_family_proxy' && s.status === 'LINE_VALUE').length,
     referenceAvailable: Boolean(reference), selections: detail,
   };
 }
@@ -161,7 +161,7 @@ function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinut
     for (const selection of fixture.eligibility.selections) {
       const key = [fixture.competition, selection.selectionCode, selection.scope].join('|');
       if (!eligibilityGroups.has(key)) eligibilityGroups.set(key, {
-        competition: fixture.competition, selectionCode: selection.selectionCode, scope: selection.scope,
+        competition: fixture.competition, selectionCode: selection.selectionCode, scope: selection.scope === 'playable' ? 'unibet_family_proxy' : 'all_feed',
         evaluated: 0, LINE_VALUE: 0, WATCHLIST: 0, NO_VALUE: 0, INSUFFICIENT_DATA: 0, reasonCounts: {},
       });
       const group = eligibilityGroups.get(key);
@@ -200,8 +200,8 @@ function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinut
       ready: counts.READY,
       states: counts,
       avgFreshBookmakers: set.length ? set.reduce((sum, x) => sum + x.freshBookmakers, 0) / set.length : null,
-      eligibleAll: set.reduce((sum, x) => sum + x.eligibility.all, 0),
-      eligiblePlayable: set.reduce((sum, x) => sum + x.eligibility.playable, 0),
+      eligibleFeed: set.reduce((sum, x) => sum + x.eligibility.allFeed, 0),
+      eligibleUnibetFamilyProxy: set.reduce((sum, x) => sum + x.eligibility.unibetFamilyProxy, 0),
     };
   }
   const lags = snapshots.filter((s) => s.source_timestamp && s.captured_at).map((s) =>
@@ -228,11 +228,11 @@ function markdown(report) {
     `Freshness threshold: ${report.range.freshMinutes} minutes. Look-ahead: ${HOURS} hours.`,
     `Odds collection trigger: at least one scheduled fixture in a competition within ${report.range.collectionTriggerHours} hours.`,
     '',
-    '| Window | Fixtures | Linked | Fresh quotes | Complete fresh Pinnacle 1X2 | Ready | Avg. fresh bookmakers | Eligible all | Eligible playable |',
+    '| Window | Fixtures | Linked | Fresh quotes | Complete fresh Pinnacle 1X2 | Ready | Avg. fresh bookmakers | Eligible feed | Eligible Unibet-family proxy (not RO-verified) |',
     '|---|---:|---:|---:|---:|---:|---:|---:|---:|',
   ];
   for (const [window, x] of Object.entries(report.windows)) {
-    lines.push(`| ${window} | ${x.fixtures} | ${x.linked} | ${x.withFreshQuotes} | ${x.withCompleteFreshPinnacle} | ${x.ready} |  ${x.avgFreshBookmakers === null ? 'n/a' : x.avgFreshBookmakers.toFixed(1)} | ${x.eligibleAll} | ${x.eligiblePlayable} |`);
+    lines.push(`| ${window} | ${x.fixtures} | ${x.linked} | ${x.withFreshQuotes} | ${x.withCompleteFreshPinnacle} | ${x.ready} |  ${x.avgFreshBookmakers === null ? 'n/a' : x.avgFreshBookmakers.toFixed(1)} | ${x.eligibleFeed} | ${x.eligibleUnibetFamilyProxy} |`);
   }
   lines.push('', '## Missing-data classification', '');
   lines.push('| Window | No provider link after trigger | Outside collection trigger | Link without snapshots | No fresh quotes | No complete fresh Pinnacle 1X2 |', '|---|---:|---:|---:|---:|---:|');
@@ -264,7 +264,7 @@ function markdown(report) {
   for (const f of report.fixtures) {
     lines.push(`| ${f.competition} | ${f.kickoffUtc} | ${f.state} | ${f.linkedEvents} | ${f.freshQuotes} | ${f.freshBookmakers} | ${f.pinnacleComplete ? 'yes' : 'no'} |`);
   }
-  lines.push('', 'Operational eligibility uses the current provisional line-shopping gates: 3% edge, 3% over the median of other books, odds 1.30–6.00, at least 5 non-excluded prices, at least 30 minutes to kickoff, and a complete fresh Pinnacle 1X2 reference. Playable eligibility additionally requires an Unibet-family quote; this is only a provider-name proxy and neither the country-specific site nor actual Romanian account availability is verified. These are diagnostic counts, not recommendations.', '');
+  lines.push('', 'Operational eligibility uses the current provisional line-shopping gates: 3% edge, 3% over the median of other books, odds 1.30–6.00, at least 5 non-excluded prices, at least 30 minutes to kickoff, and a complete fresh Pinnacle 1X2 reference. Feed eligibility uses all bookmaker quotes returned by the EU feed. The separate Unibet-family proxy reproduces the former playable filter for comparison only; it is not Romania-verified. The current feed has no confirmed Romania-specific Unibet quote, and the Betfair Exchange key is excluded from the line-shopping price set because exchange commission is not modelled. Therefore neither count establishes an executable price for a Romanian account. These are diagnostic counts, not recommendations.', '');
   lines.push('Collection interpretation: an unlinked fixture is a provider-coverage diagnostic only when its competition has crossed the 48-hour collection trigger. Otherwise it is marked OUTSIDE_COLLECTION_TRIGGER and must not be counted as a provider miss.', '');
   lines.push('', 'Interpretation: READY means benchmark data is present (linked event, fresh quotes, complete fresh Pinnacle 1X2). The separate eligibility columns above apply those provisional gates; and it is not a bet recommendation.');
   return lines.join('\n');
