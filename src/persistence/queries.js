@@ -73,13 +73,26 @@ function createQueries(db, { creditStore, now = () => new Date() } = {}) {
 
   /** The most recent stored scanner digest or its latest append-only revision. */
   async function latestDigest() {
-    const [baseRows, revisionRows] = await Promise.all([
-      db.from('scan_digests').select('scan_date, text').order('scan_date', { ascending: false }).range(0, 0),
-      db.from('scan_digest_revisions').select('scan_date, text, created_at')
-        .order('scan_date', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false }).range(0, 0),
-    ]);
-    const base = unwrap(baseRows, 'read latest digest')[0] || null;
-    const revision = unwrap(revisionRows, 'read latest digest revision')[0] || null;
+    const baseRows = unwrap(
+      await db.from('scan_digests').select('scan_date, text').order('scan_date', { ascending: false }).range(0, 0),
+      'read latest digest',
+    );
+    const base = baseRows[0] || null;
+
+    let revision = null;
+    try {
+      const revisionRows = unwrap(
+        await db.from('scan_digest_revisions').select('scan_date, text, created_at')
+          .order('scan_date', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false }).range(0, 0),
+        'read latest digest revision',
+      );
+      revision = revisionRows[0] || null;
+    } catch (err) {
+      // Keep /scan operational if PostgREST has not yet refreshed its schema cache
+      // after the append-only revisions table was created. Do not mask other DB errors.
+      if (err.dbCode !== 'PGRST205') throw err;
+    }
+
     if (!base) return revision ? { scanDate: revision.scan_date, text: revision.text } : null;
     if (revision && revision.scan_date >= base.scan_date) return { scanDate: revision.scan_date, text: revision.text };
     return { scanDate: base.scan_date, text: base.text };
