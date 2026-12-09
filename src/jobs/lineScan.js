@@ -22,7 +22,7 @@ const { LINE_RULE_VERSION, defaultLineConfig, lineConfigHash } = require('../dom
 async function lineScan({ store, runId, fixtures, now, config = defaultLineConfig(), logger = null }) {
   const hash = lineConfigHash(config);
   const since = new Date(now.getTime() - config.maxOddsAgeMinutes * 60000);
-  const report = { evaluated: 0, inserted: 0, failed: 0, skippedInsufficientData: 0, reasonCounts: {}, results: [] };
+  const report = { evaluated: 0, inserted: 0, failed: 0, skippedInsufficientData: 0, reasonCounts: {}, statusCounts: {}, rejectionReasons: {}, results: [] };
   const rows = [];
   for (const fixture of fixtures) {
     try {
@@ -31,6 +31,10 @@ async function lineScan({ store, runId, fixtures, now, config = defaultLineConfi
       report.evaluated += 1;
       report.results.push({ fixture, selections });
       for (const s of selections) {
+        report.statusCounts[s.status] = (report.statusCounts[s.status] || 0) + 1;
+        if (s.status !== 'LINE_VALUE') {
+          for (const reason of s.reasonCodes) report.rejectionReasons[reason] = (report.rejectionReasons[reason] || 0) + 1;
+        }
         // Keep insufficient-data cases in the diagnostic result, not in the paper dataset.
         if (!s.pinSnapshotId || !s.priceSnapshotId) {
           report.skippedInsufficientData += 1;

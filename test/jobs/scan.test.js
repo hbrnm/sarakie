@@ -40,7 +40,7 @@ test('scanner analyses upcoming fixtures, records predictions and sends one dige
   assert.match(text, /QUALIFIED este suspendat, backtestul nu arată valoare reală \(D-23\)/);
   // Insufficient rows remain visible in the digest/report but are excluded from paper results.
   assert.equal(fake.table('line_candidates').length, 0);
-  assert.deepEqual(r.line, { evaluated: 1, inserted: 0, failed: 0, skippedInsufficientData: 6, reasonCounts: { NO_SHARP_REFERENCE: 6, NO_PLAYABLE_PRICE: 3 } });
+  assert.deepEqual(r.line, { evaluated: 1, inserted: 0, failed: 0, skippedInsufficientData: 6, reasonCounts: { NO_SHARP_REFERENCE: 6, NO_PLAYABLE_PRICE: 3 }, statusCounts: { INSUFFICIENT_DATA: 6 }, rejectionReasons: { NO_SHARP_REFERENCE: 6, NO_PLAYABLE_PRICE: 3 } });
   assert.match(text, /DIAGNOSTIC LINE SHOPPING/);
   assert.match(text, /Selecții neevaluate și excluse din testul paper: 6/);
   assert.match(text, /NO_SHARP_REFERENCE/);
@@ -116,7 +116,18 @@ test('watchdog alerts when no successful scanner run exists today, stays quiet o
   const s2 = fakeSender();
   const ok = await scanWatchdog({ store, sender: s2, chatIds: [111], now: () => new Date(NOW.getTime() + 3 * 3600000) });
   assert.equal(ok.ok, true);
+  assert.equal(ok.status, 'OK');
   assert.equal(s2.sent.length, 0);
+});
+
+test('watchdog alerts when only PARTIAL scanner runs exist', async () => {
+  const { store } = seed();
+  const partialStore = { ...store, successfulScans: async () => [{ status: 'PARTIAL' }] };
+  const sender = fakeSender();
+  const result = await scanWatchdog({ store: partialStore, sender, chatIds: [111], now: () => NOW });
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 'PARTIAL');
+  assert.match(sender.sent[0].text, /s-a încheiat PARTIAL/);
 });
 
 test('UCL/UEL days: the digest has a market-only cup section; nothing is recorded for cups (D-19)', async () => {
