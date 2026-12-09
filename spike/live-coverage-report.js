@@ -91,9 +91,7 @@ function liveEligibility(rows, bookKey, kickoffUtc, now, freshMinutes) {
     const prices = [...latest.values()].filter((q) => q.selection_code === selection);
     const pinSet = pin.filter((q) => q.captured_at === capturedAt && q.selection_code === selection);
     const pinOdds = Number(pinSet[0]?.decimal_odds);
-    const p = Number.isFinite(pinOdds) && pinOdds > 1 ? 1 / pinOdds : NaN;
-    // The production engine uses the power de-vig method; eligibility counts are conservative diagnostics
-    // and must use the exact fair probability below rather than a proportional approximation.
+    // Match the production engine's power de-vig method.
     const pinOddsSet = ['HOME', 'DRAW', 'AWAY'].map((s) => Number(pin.find((q) => q.captured_at === capturedAt && q.selection_code === s)?.decimal_odds));
     let lo = 0.01, hi = 10;
     for (let i = 0; i < 80; i += 1) {
@@ -244,7 +242,7 @@ function markdown(report) {
     lines.push(`| ${f.competition} | ${f.kickoffUtc} | ${f.state} | ${f.linkedEvents} | ${f.freshQuotes} | ${f.freshBookmakers} | ${f.pinnacleComplete ? 'yes' : 'no'} |`);
   }
   lines.push('', 'Operational eligibility uses the current provisional line-shopping gates: 3% edge, 3% over the median of other books, odds 1.30–6.00, at least 5 non-excluded prices, at least 30 minutes to kickoff, and a complete fresh Pinnacle 1X2 reference. Playable eligibility additionally requires an Unibet-family quote (current PO proxy; country/site equivalence is not verified). These are diagnostic counts, not recommendations.', '');
-  lines.push('', 'Interpretation: READY means benchmark data is present (linked event, fresh quotes, complete fresh Pinnacle 1X2). It does not assert the five-book minimum or Unibet availability required by the live line-shopping rules, and it is not a bet recommendation.');
+  lines.push('', 'Interpretation: READY means benchmark data is present (linked event, fresh quotes, complete fresh Pinnacle 1X2). The separate eligibility columns above apply those provisional gates; neither metric is a bet recommendation.');
   return lines.join('\n');
 }
 
