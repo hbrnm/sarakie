@@ -276,7 +276,7 @@ function createAnalysisStore(db) {
 
   /**
    * Stores the day's digest. The primary key on scan_date makes this the claim: only the
-   * first run of a day stores (and then sends) a digest.
+   * first run of a day creates the digest.
    * @returns {Promise<boolean>} false if a digest for the day already exists
    */
   async function insertDigest({ scanDate, runId, text }) {
@@ -287,6 +287,21 @@ function createAnalysisStore(db) {
       if (err.dbCode === '23505') return false;
       throw err;
     }
+  }
+
+  /**
+   * Refreshes an existing daily digest when a later scan records a new line-value candidate.
+   * @returns {Promise<boolean>} true when the day's digest row was updated
+   */
+  async function updateDigest({ scanDate, runId, text }) {
+    const rows = unwrap(
+      await db.from('scan_digests')
+        .update({ analysis_run_id: runId, text })
+        .eq('scan_date', scanDate)
+        .select('scan_date'),
+      'update digest',
+    );
+    return rows.length > 0;
   }
 
   /** Finished scanner runs (OK or PARTIAL) for a scan date. */
