@@ -59,7 +59,7 @@ test('markdown report is self-describing and warns that READY is not a bet recom
   assert.match(md, /No complete fresh Pinnacle 1X2/);
   assert.match(md, /Outside collection trigger/);
   assert.match(md, /Bookmaker coverage \(feed, not Romanian availability\)/);
-  assert.match(md, /does not prove that a bookmaker or country-specific variant accepts customers in Romania/);
+  assert.match(md, /not proof that a bookmaker or country-specific variant accepts customers in Romania/);
   assert.match(md, /\b(?:not|neither)\b.*\bbet recommendation\b/);
 });
 
