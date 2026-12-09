@@ -32,7 +32,7 @@ const { defaultConfig } = require('../src/domain/model/config');
 
 const LEAGUES = ['EPL', 'LALIGA', 'SERIEA', 'BUNDESLIGA', 'LIGUE1'];
 const FIRST = Number(process.env.BACKTEST_FIRST_SEASON || 2019);
-const LAST = Number(process.env.BACKTEST_LAST_SEASON || 2025);
+const LAST = Number(process.env.BACKTEST_LAST_SEASON || 2026);
 const TEST_FROM = Number(process.env.BACKTEST_TEST_FROM || 2024);
 const EVAL_FROM = FIRST + 1; // the first season is history only
 const OUT_DIR = process.env.BACKTEST_OUT_DIR || 'spike-output';
@@ -343,6 +343,39 @@ function bootCI(xs, iters = 2000, seed = 6) {
   return [means[Math.floor(0.025 * iters)], means[Math.floor(0.975 * iters)]];
 }
 
+/**
+ * Percentile bootstrap 95% CI of the mean, resampling whole fixtures.
+ * Selection simulations can contain several bets from one match; resampling rows
+ * independently would understate uncertainty by breaking within-fixture dependence.
+ * Each sampled fixture contributes all of its selections.
+ */
+function bootClusterCI(rows, valueKey, iters = 2000, seed = 6) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (!groups.has(row.cluster)) groups.set(row.cluster, []);
+    const value = typeof valueKey === 'function' ? valueKey(row) : row[valueKey];
+    if (Number.isFinite(value)) groups.get(row.cluster).push(value);
+  }
+  const clusters = [...groups.values()].filter((xs) => xs.length);
+  if (clusters.length < 2) return [NaN, NaN];
+  const r = rng(seed);
+  const means = [];
+  for (let i = 0; i < iters; i += 1) {
+    let sum = 0;
+    let n = 0;
+    for (let j = 0; j < clusters.length; j += 1) {
+      const xs = clusters[Math.floor(r() * clusters.length)];
+      for (const x of xs) {
+        sum += x;
+        n += 1;
+      }
+    }
+    means.push(sum / n);
+  }
+  means.sort((a, b) => a - b);
+  return [means[Math.floor(0.025 * iters)], means[Math.floor(0.975 * iters)]];
+}
+
 function calibration(records, model, key, bins = 10) {
   const pts = records.map((r) => {
     const p = r.preds[model];
@@ -396,7 +429,13 @@ function valueSim(records, model, book) {
       if (!Number.isFinite(s.p) || !(s.pre > 1) || !(s.close > 1)) continue;
       const ev = s.p * s.pre - 1;
       if (ev < RULE.evMin || s.p < RULE.pMin || s.pre < RULE.oddsMin || s.pre > RULE.oddsMax || Math.abs(s.p - s.pm) > RULE.divergenceMax) continue;
-      bets.push({ profit: s.win ? s.pre - 1 : -1, clv: s.pre / s.close - 1, closeEv: s.pc * s.pre - 1, ev });
+      bets.push({
+        cluster: `${r.m.competitionCode}|${r.m.ko}|${r.m.homeTeamId}|${r.m.awayTeamId}`,
+        profit: s.win ? s.pre - 1 : -1,
+        clv: s.pre / s.close - 1,
+        closeEv: s.pc * s.pre - 1,
+        ev,
+      });
     }
   }
   const profits = bets.map((b) => b.profit);
@@ -405,11 +444,11 @@ function valueSim(records, model, book) {
     bets: bets.length,
     meanModelEv: mean(bets.map((b) => b.ev)),
     roi: mean(profits),
-    roiCI: bootCI(profits, 2000, 11),
+    roiCI: bootClusterCI(bets, 'profit', 2000, 11),
     meanClv: mean(bets.map((b) => b.clv)),
     beatClose: mean(bets.map((b) => (b.clv > 0 ? 1 : 0))),
     closeEv: mean(closeEvs),
-    closeEvCI: bootCI(closeEvs, 2000, 12),
+    closeEvCI: bootClusterCI(bets, 'closeEv', 2000, 12),
   };
 }
 
@@ -445,11 +484,11 @@ function lineShopSim(records, source, edge) {
     bets: bets.length,
     meanModelEv: mean(bets.map((b) => b.ev)),
     roi: mean(profits),
-    roiCI: bootCI(profits, 2000, 13),
+    roiCI: bootClusterCI(bets, 'profit', 2000, 13),
     meanClv: mean(bets.map((b) => b.clv)),
     beatClose: mean(bets.map((b) => (b.clv > 0 ? 1 : 0))),
     closeEv: mean(closeEvs),
-    closeEvCI: bootCI(closeEvs, 2000, 14),
+    closeEvCI: bootClusterCI(bets, 'closeEv', 2000, 14),
   };
 }
 
@@ -585,6 +624,7 @@ async function main() {
     calibration: calib,
     value,
     lineShop,
+    uncertainty: { selectionMetricIntervals: 'fixture-cluster bootstrap 95% CI', iterations: 2000 },
     rule: RULE,
     meanRhoTest: rhoTest,
     runtimeSeconds: Math.round((Date.now() - started) / 1000),
@@ -667,4 +707,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { fitPoisson, predictPoisson, tau, devig, parseMatches, bootCI };
+module.exports = { fitPoisson, predictPoisson, tau, devig, parseMatches, bootCI, bootClusterCI };
