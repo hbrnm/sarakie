@@ -270,6 +270,12 @@ function createAnalysisStore(db) {
   }
 
   async function getDigest(scanDate) {
+    const revisions = unwrap(
+      await db.from('scan_digest_revisions').select('scan_date, analysis_run_id, text, created_at')
+        .eq('scan_date', scanDate).order('created_at', { ascending: false }).order('id', { ascending: false }).range(0, 0),
+      'read digest revision',
+    );
+    if (revisions.length) return revisions[0];
     const rows = unwrap(await db.from('scan_digests').select('scan_date, analysis_run_id, text, created_at').eq('scan_date', scanDate), 'read digest');
     return rows[0] || null;
   }
@@ -290,18 +296,20 @@ function createAnalysisStore(db) {
   }
 
   /**
-   * Refreshes an existing daily digest when a later scan records a new line-value candidate.
-   * @returns {Promise<boolean>} true when the day's digest row was updated
+   * Appends a new immutable version of the daily digest.
+   * @returns {Promise<boolean>} true when the revision was inserted
    */
   async function updateDigest({ scanDate, runId, text }) {
-    const rows = unwrap(
-      await db.from('scan_digests')
-        .update({ analysis_run_id: runId, text })
-        .eq('scan_date', scanDate)
-        .select('scan_date'),
-      'update digest',
+    unwrap(
+      await db.from('scan_digest_revisions').insert({
+        scan_date: scanDate,
+        analysis_run_id: runId,
+        text,
+        created_at: new Date().toISOString(),
+      }),
+      'append digest revision',
     );
-    return rows.length > 0;
+    return true;
   }
 
   /** Finished scanner runs (OK or PARTIAL) for a scan date. */
