@@ -19,7 +19,6 @@ const FRESH_MINUTES = Number(process.env.COVERAGE_FRESH_MINUTES || 360);
 const NOW = new Date();
 const FROM = NOW.toISOString();
 const TO = new Date(NOW.getTime() + HOURS * 3600000).toISOString();
-const FRESH_AFTER = new Date(NOW.getTime() - FRESH_MINUTES * 60000).toISOString();
 
 function chunks(items, size = IN_CHUNK) {
   const out = [];
@@ -76,7 +75,8 @@ function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinut
 
   const details = fixtures.map((fixture) => {
     const rows = [...snapshotsByFixture.get(fixture.id).values()];
-    const fresh = rows.filter((s) => s.captured_at >= new Date(now.getTime() - freshMinutes * 60000).toISOString());
+    const freshAfterMs = now.getTime() - freshMinutes * 60000;
+    const fresh = rows.filter((s) => Number.isFinite(Date.parse(s.captured_at)) && Date.parse(s.captured_at) >= freshAfterMs);
     const oneXTwo = fresh.filter((s) => s.market_code === '1X2');
     const pin = oneXTwo.filter((s) => (bookKey.get(s.bookmaker_id) || '').startsWith('pinnacle'));
     const pinByCapture = new Map();
