@@ -70,3 +70,20 @@ test('line shopping assigns fixture clusters so cluster confidence intervals are
   assert.ok(Number.isFinite(result.closeEvCI[1]));
   assert.deepEqual(result, lineShopSim(records, 'pin', 0.02));
 });
+
+test('line shopping can isolate 1X2 and O/U markets without mixing selections', () => {
+  const { lineShopSim } = require('../../spike/model-backtest');
+  const makeRecord = (ko, homeTeamId, awayTeamId) => ({
+    m: { competitionCode: 'EPL', ko, homeTeamId, awayTeamId, homeGoals: 2, awayGoals: 1,
+      odds: { pinPre: [2, 3.2, 4.5], avgPre: [2, 3.2, 4.5], maxPre: [2.2, 3.4, 4.8], maxClose: [2.1, 3.3, 4.7],
+        ouMaxPre: [2.2, 1.8], ouMaxClose: [2.1, 1.9], ouPinPre: [2, 2], ouAvgPre: [2, 2] } },
+    preds: { PIN_CLOSE: { h: 0.46, d: 0.29, a: 0.25, over: 0.5 } }, ouOk: true,
+  });
+  const records = [makeRecord(1000, 'A', 'B'), makeRecord(2000, 'C', 'D')];
+  const all = lineShopSim(records, 'pin', 0.02);
+  const x = lineShopSim(records, 'pin', 0.02, '1x2');
+  const ou = lineShopSim(records, 'pin', 0.02, 'ou');
+  assert.equal(all.bets, x.bets + ou.bets);
+  assert.ok(x.bets > 0);
+  assert.ok(ou.bets > 0);
+});
