@@ -161,7 +161,7 @@ function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinut
     for (const selection of fixture.eligibility.selections) {
       const key = [fixture.competition, selection.selectionCode, selection.scope].join('|');
       if (!eligibilityGroups.has(key)) eligibilityGroups.set(key, {
-        competition: fixture.competition, selectionCode: selection.selectionCode, scope: selection.scope === 'playable' ? 'unibet_family_proxy' : 'all_feed',
+        competition: fixture.competition, selectionCode: selection.selectionCode, scope: selection.scope,
         evaluated: 0, LINE_VALUE: 0, WATCHLIST: 0, NO_VALUE: 0, INSUFFICIENT_DATA: 0, reasonCounts: {},
       });
       const group = eligibilityGroups.get(key);
