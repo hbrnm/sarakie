@@ -15,8 +15,10 @@ const CUPS = COMPETITIONS.filter((c) => !c.modelApplicable).map((c) => c.code); 
 const QUOTE_LOOKBACK_MS = 24 * 3600 * 1000;
 
 /**
- * Daily scanner (Phase 5.2). Runs right after daily-sync in the same workflow, so it
- * evaluates the odds captured in that run (option A, ≤ 6 h).
+ * Daily scanner (Phase 5.2). Uses a seven-day fixture horizon to evaluate the full upcoming
+ * slate returned by the provider. Daily-sync still gates paid odds calls on a fixture within
+ * 48 hours; once triggered, the provider response supplies upcoming events for that league.
+ * The scanner only accepts fresh same-run quotes for line shopping (≤ 6 h).
  *
  * Idempotent per Europe/Bucharest day: every run analyses and records (unchanged inputs
  * record nothing, see recordAnalysis), but only the first run of the day stores and sends
@@ -33,7 +35,7 @@ const QUOTE_LOOKBACK_MS = 24 * 3600 * 1000;
  *   logger?: object | null,
  * }} deps
  */
-async function scan({ store, sender = null, chatIds = [], usage = null, now = () => new Date(), horizonHours = 48, logger = null }) {
+async function scan({ store, sender = null, chatIds = [], usage = null, now = () => new Date(), horizonHours = 168, logger = null }) {
   const t0 = now();
   const scanDate = bucharestDate(t0);
   const modelConfig = defaultConfig();
