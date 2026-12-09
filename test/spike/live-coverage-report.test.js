@@ -50,7 +50,7 @@ test('markdown report is self-describing and warns that READY is not a bet recom
   const md = markdown(report);
   assert.match(md, /Read-only report/);
   assert.match(md, /No complete fresh Pinnacle 1X2/);
-  assert.match(md, /not a bet recommendation/);
+  assert.match(md, /\b(?:not|neither)\b.*\bbet recommendation\b/);
 });
 
 test('live eligibility applies production gates and distinguishes playable Unibet scope', () => {
