@@ -9,6 +9,24 @@ const { pickLine, PLAYABLE_NOTE, PAPER_NOTE } = require('./lineView');
 
 const MAX_ITEMS = 25; // per section; keeps the digest readable and under the stored-text limit
 
+const probabilityPct = (value) => `${(value * 100).toFixed(1)}%`;
+
+/** Compact, human-readable 1X2 and main-goals probabilities from the model output. */
+function modelProbabilityLines(result) {
+  const markets = result.estimate && result.estimate.status === 'OK' ? result.estimate.markets : null;
+  const oneXTwo = markets && markets['1X2'];
+  if (!oneXTwo || !oneXTwo.HOME || !oneXTwo.DRAW || !oneXTwo.AWAY) return [];
+  const lines = [
+    result.match && result.match.home && result.match.away
+      ? `${result.match.home} – ${result.match.away}`
+      : 'Meci',
+    `1: ${probabilityPct(oneXTwo.HOME.p)} · X: ${probabilityPct(oneXTwo.DRAW.p)} · 2: ${probabilityPct(oneXTwo.AWAY.p)}`,
+  ];
+  const over = markets.OU && markets.OU['2.5'];
+  if (over && Number.isFinite(over.OVER && over.OVER.p)) lines.push(`Peste 2.5: ${probabilityPct(over.OVER.p)}`);
+  return lines;
+}
+
 /**
  * Daily scanner digest (Romanian, plain text). Every number comes from the risk engine
  * through buildFacts(); nothing is computed here except counts.
@@ -79,6 +97,12 @@ function buildDigest({ scanDate, horizonHours, results, failed, usage = null, mo
     const top = [...fixtureReasons].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, n]) => `${reasonText(c)} (${n})`);
     lines.push(`Meciuri fără analiză de valoare: ${notAnalysable} — ${top.join('; ')}`);
   }
+  const probabilityResults = results.flatMap((result) => modelProbabilityLines(result));
+  if (probabilityResults.length) {
+    lines.push('', 'PROBABILITĂȚI ESTIMATE (MODEL POISSON)');
+    lines.push(...probabilityResults.slice(0, MAX_ITEMS * 3));
+    if (probabilityResults.length > MAX_ITEMS * 3) lines.push('… lista continuă în raportul complet');
+  }
   lines.push(`Selecții model: ${totals.QUALIFIED} eligibile, ${totals.WATCHLIST} de urmărit, ${totals.NO_VALUE} fără valoare, ${totals.INSUFFICIENT_DATA} cu date insuficiente`);
   if (!defaultRiskConfig().qualifyEnabled) lines.push('Modelul Poisson rămâne doar referință de cercetare: QUALIFIED este suspendat, backtestul nu arată valoare reală (D-23).');
 
@@ -111,4 +135,4 @@ function buildDigest({ scanDate, horizonHours, results, failed, usage = null, mo
   return lines.join('\n');
 }
 
-module.exports = { buildDigest, MAX_ITEMS };
+module.exports = { buildDigest, MAX_ITEMS, modelProbabilityLines };
