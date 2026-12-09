@@ -149,10 +149,15 @@ async function scan({ store, sender = null, chatIds = [], usage = null, now = ()
 async function scanWatchdog({ store, sender, chatIds, now = () => new Date() }) {
   const scanDate = bucharestDate(now());
   const runs = await store.successfulScans(scanDate);
-  if (runs.length) return { scanDate, ok: true };
-  const text = `⚠️ FVIS: scanerul zilnic nu a rulat cu succes azi (${scanDate}). Verifică GitHub Actions → daily-sync; poate fi pornit manual (Run workflow).`;
+  const complete = runs.some((run) => run.status === 'OK');
+  if (complete) return { scanDate, ok: true, status: 'OK' };
+
+  const partial = runs.length > 0;
+  const text = partial
+    ? `⚠️ FVIS: scanarea zilnică ${scanDate} s-a încheiat PARTIAL. Verifică GitHub Actions → daily-sync și rezumatul Scanner pentru erorile pe meciuri, line shopping sau Telegram.`
+    : `⚠️ FVIS: scanerul zilnic nu a rulat cu succes azi (${scanDate}). Verifică GitHub Actions → daily-sync; poate fi pornit manual (Run workflow).`;
   for (const chatId of chatIds) await sender.send(chatId, text);
-  return { scanDate, ok: false, alerted: chatIds.length };
+  return { scanDate, ok: false, status: partial ? 'PARTIAL' : 'MISSING', alerted: chatIds.length };
 }
 
 module.exports = { scan, scanWatchdog, DOMESTIC, CUPS };
