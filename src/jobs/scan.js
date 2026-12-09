@@ -67,7 +67,7 @@ async function scan({ store, sender = null, chatIds = [], usage = null, now = ()
     let lineResults = [];
     try {
       const line = await lineScan({ store, runId, fixtures, now: t0, logger });
-      report.line = { evaluated: line.evaluated, inserted: line.inserted, failed: line.failed, skippedInsufficientData: line.skippedInsufficientData, reasonCounts: line.reasonCounts };
+      report.line = { evaluated: line.evaluated, inserted: line.inserted, failed: line.failed, skippedInsufficientData: line.skippedInsufficientData, reasonCounts: line.reasonCounts, statusCounts: line.statusCounts, rejectionReasons: line.rejectionReasons };
       const matchOf = new Map(results.map((r) => [r.fixture.id, r.match]));
       for (const r of line.results) {
         const m = matchOf.get(r.fixture.id) || {
