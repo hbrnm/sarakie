@@ -15,14 +15,14 @@ function isoDate(d) {
  * Daily data sync (D-11):
  * 1. fixtures and recent results for every competition football-data.org covers
  *    (window: 3 days back for late scores, 7 days ahead for /fixtures);
- * 2. featured odds (1X2 + main O/U, ~2 credits per competition) only for competitions
- *    with a match in the next `oddsHorizonHours`, gated by the monthly credit budget;
+ * 2. featured odds (1X2 + main O/U, ~2 credits per competition) for competitions
+ *    with a match in the next `oddsHorizonHours` (default 7 days), gated by the monthly credit budget;
  * 3. competitions without fixtures coverage (UEL) use the odds events list instead.
  * No model, no predictions (Phase 3+).
  *
  * @param {{ fd: object, odds: object, repo: object, now?: () => Date, oddsHorizonHours?: number }} deps
  */
-async function dailySync({ fd, odds, repo, now = () => new Date(), oddsHorizonHours = 48 }) {
+async function dailySync({ fd, odds, repo, now = () => new Date(), oddsHorizonHours = 168 }) {
   const t0 = now();
   const horizonEnd = t0.getTime() + oddsHorizonHours * 3600000;
   const fdComps = await fd.listCompetitions();
