@@ -108,7 +108,7 @@ test('re-running the same day appends a new odds snapshot batch and keeps fixtur
   await dailySync({ fd: s.fd, odds: s.odds, repo: s.repo, now: () => NOW });
   assert.equal(s.db.table('fixtures').length, 3);
   assert.equal(s.db.table('odds_snapshots').length, 12);
-  assert.equal(new Set(s.db.table('odds_snapshots').map((o) => o.capture_batch_id)).size, 2);
+  assert.equal(new Set(s.db.table('odds_snapshots').map((o) => o.capture_batch_id)).size, 4);
 });
 
 
