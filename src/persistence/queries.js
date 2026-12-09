@@ -71,13 +71,18 @@ function createQueries(db, { creditStore, now = () => new Date() } = {}) {
     return { competitions: rows.length };
   }
 
-  /** The most recent stored scanner digest, or null. */
+  /** The most recent stored scanner digest or its latest append-only revision. */
   async function latestDigest() {
-    const rows = unwrap(
-      await db.from('scan_digests').select('scan_date, text').order('scan_date', { ascending: false }).range(0, 0),
-      'read latest digest',
-    );
-    return rows.length ? { scanDate: rows[0].scan_date, text: rows[0].text } : null;
+    const [baseRows, revisionRows] = await Promise.all([
+      db.from('scan_digests').select('scan_date, text').order('scan_date', { ascending: false }).range(0, 0),
+      db.from('scan_digest_revisions').select('scan_date, text, created_at')
+        .order('scan_date', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false }).range(0, 0),
+    ]);
+    const base = unwrap(baseRows, 'read latest digest')[0] || null;
+    const revision = unwrap(revisionRows, 'read latest digest revision')[0] || null;
+    if (!base) return revision ? { scanDate: revision.scan_date, text: revision.text } : null;
+    if (revision && revision.scan_date >= base.scan_date) return { scanDate: revision.scan_date, text: revision.text };
+    return { scanDate: base.scan_date, text: base.text };
   }
 
   /** The most recent finished scanner run (any status), or null. */
