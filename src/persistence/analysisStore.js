@@ -522,6 +522,7 @@ function createAnalysisStore(db) {
     insertOutcomes,
     getDigest,
     insertDigest,
+    updateDigest,
     successfulScans,
     getFixture,
     upcomingFixtures,
