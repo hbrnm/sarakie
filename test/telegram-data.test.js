@@ -190,3 +190,14 @@ test('/azi and /azi maine call the day report; other arguments get the usage lin
   assert.deepEqual(seen, [{ tomorrow: false }, { tomorrow: true }]);
   assert.match(calls.at(-1).payload.text, /Folosire: \/azi/);
 });
+
+
+test('/scan prefers the newest append-only digest revision for the latest scan date', async () => {
+  const db = seed();
+  db.table('scan_digests').push({ scan_date: '2026-10-16', text: 'digest inițial' });
+  db.table('scan_digest_revisions').push(
+    { id: 1, scan_date: '2026-10-16', text: 'digest actualizat', created_at: '2026-10-16T09:00:00Z' },
+  );
+  const queries = createQueries(db, { now: () => NOW });
+  assert.deepEqual(await queries.latestDigest(), { scanDate: '2026-10-16', text: 'digest actualizat' });
+});
