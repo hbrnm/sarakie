@@ -8,7 +8,7 @@ const NOW = new Date('2026-12-09T08:00:00.000Z');
 const fixtures = [
   { id: 'ready', competition_code: 'LALIGA', kickoff_utc: '2026-12-10T12:00:00.000Z' },
   { id: 'unlinked', competition_code: 'EPL', kickoff_utc: '2026-12-10T14:00:00.000Z' },
-  { id: 'empty', competition_code: 'SERIEA', kickoff_utc: '2026-12-11T12:00:00.000Z' },
+  { id: 'empty', competition_code: 'SERIEA', kickoff_utc: '2026-12-10T18:00:00.000Z' },
   { id: 'far', competition_code: 'UCL', kickoff_utc: '2026-12-15T12:00:00.000Z' },
 ];
 const links = [{ fixture_id: 'ready', provider_event_id: 'event-ready' }, { fixture_id: 'empty', provider_event_id: 'event-empty' }];
