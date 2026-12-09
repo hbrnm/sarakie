@@ -1,11 +1,13 @@
 # FVIS Phase 6b — comparative model backtest (measurement only, docs/12-validation-plan.md).
 # Read-only: football-data.co.uk public CSVs. No secrets, no database, no Telegram.
-# Runs on a push to the spike branch (football-data.co.uk is not reachable from Claude
-# sessions) or manually once the workflow is on the default branch.
+# Runs weekly and on demand; the current season is included as a rolling monitoring slice.
+# The production model and thresholds are never changed by this measurement workflow.
 name: model-backtest
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 10 * * 1'
   push:
     branches: [spike/model-backtest]
     paths: [spike/model-backtest.js, .github/workflows/model-backtest.yml]
