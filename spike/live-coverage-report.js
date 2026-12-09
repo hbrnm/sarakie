@@ -242,7 +242,7 @@ function markdown(report) {
     lines.push(`| ${f.competition} | ${f.kickoffUtc} | ${f.state} | ${f.linkedEvents} | ${f.freshQuotes} | ${f.freshBookmakers} | ${f.pinnacleComplete ? 'yes' : 'no'} |`);
   }
   lines.push('', 'Operational eligibility uses the current provisional line-shopping gates: 3% edge, 3% over the median of other books, odds 1.30–6.00, at least 5 non-excluded prices, at least 30 minutes to kickoff, and a complete fresh Pinnacle 1X2 reference. Playable eligibility additionally requires an Unibet-family quote (current PO proxy; country/site equivalence is not verified). These are diagnostic counts, not recommendations.', '');
-  lines.push('', 'Interpretation: READY means benchmark data is present (linked event, fresh quotes, complete fresh Pinnacle 1X2). The separate eligibility columns above apply those provisional gates; neither metric is a bet recommendation.');
+  lines.push('', 'Interpretation: READY means benchmark data is present (linked event, fresh quotes, complete fresh Pinnacle 1X2). The separate eligibility columns above apply those provisional gates; and it is not a bet recommendation.');
   return lines.join('\n');
 }
 
