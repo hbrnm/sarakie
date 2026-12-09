@@ -164,7 +164,7 @@ function markdown(report) {
   for (const f of report.fixtures) {
     lines.push(`| ${f.competition} | ${f.kickoffUtc} | ${f.state} | ${f.linkedEvents} | ${f.freshQuotes} | ${f.freshBookmakers} | ${f.pinnacleComplete ? 'yes' : 'no'} |`);
   }
-  lines.push('', 'Interpretation: READY means at least one linked event, fresh quotes, and a complete fresh Pinnacle 1X2 set. It is a data-readiness indicator, not a bet recommendation.');
+  lines.push('', 'Interpretation: READY means benchmark data is present (linked event, fresh quotes, complete fresh Pinnacle 1X2). It does not assert the five-book minimum or Unibet availability required by the live line-shopping rules, and it is not a bet recommendation.');
   return lines.join('\n');
 }
 
