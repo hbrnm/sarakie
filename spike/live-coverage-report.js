@@ -76,14 +76,14 @@ function liveEligibility(rows, bookKey, kickoffUtc, now, freshMinutes) {
   }));
   const { reference, selections } = evaluateLineShopping({ quotes, kickoffUtc, now, config });
   const detail = selections.map((s) => ({
-    selectionCode: s.selectionCode, scope: s.scope, status: s.status,
+    selectionCode: s.selectionCode, scope: s.scope === 'playable' ? 'unibet_family_proxy' : 'all_feed', status: s.status,
     reasonCodes: s.reasonCodes, edge: s.edge, bookmakerKey: s.bookmakerKey,
     price: s.price, medianPrice: s.medianPrice, nPrices: s.nPrices,
     pinCapturedAt: s.pinCapturedAt,
   }));
   return {
-    allFeed: detail.filter((s) => s.scope === 'all' && s.status === 'LINE_VALUE').length,
-    unibetFamilyProxy: detail.filter((s) => s.scope === 'playable' && s.status === 'LINE_VALUE').length,
+    allFeed: detail.filter((s) => s.scope === 'all_feed' && s.status === 'LINE_VALUE').length,
+    unibetFamilyProxy: detail.filter((s) => s.scope === 'unibet_family_proxy' && s.status === 'LINE_VALUE').length,
     referenceAvailable: Boolean(reference), selections: detail,
   };
 }
