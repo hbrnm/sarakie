@@ -90,6 +90,41 @@ test('a duplicated run on the same day sends no second digest and records nothin
   assert.equal(fake.table('analysis_runs').length, 2);
 });
 
+test('a later scan refreshes and sends the daily digest when it inserts a new LINE_VALUE candidate', async () => {
+  const x = (k, h, d, a) => [quote(k, '1X2', 'HOME', null, h), quote(k, '1X2', 'DRAW', null, d), quote(k, '1X2', 'AWAY', null, a)];
+  const quotes = [
+    ...BOOKS(),
+    ...x('pinnacle', 2.0, 3.6, 4.0),
+    ...['b4', 'b5', 'b6', 'b7'].flatMap((k) => x(k, 1.95, 3.4, 3.8)),
+    ...x('unibet_se', 2.3, 3.4, 3.8),
+  ];
+  const { store } = seed({ quotes });
+  const first = await scan({ store, sender: fakeSender(), chatIds: [111], now: () => NOW });
+  assert.equal(first.digest, 'CREATED');
+
+  let updated = null;
+  const secondStore = {
+    ...store,
+    insertLineCandidates: async (rows) => rows.length,
+    updateDigest: async (args) => { updated = args; return true; },
+  };
+  const sender = fakeSender();
+  const second = await scan({
+    store: secondStore,
+    sender,
+    chatIds: [111],
+    now: () => new Date(NOW.getTime() + 10 * 60000),
+  });
+
+  assert.equal(second.digest, 'UPDATED');
+  assert.equal(second.sent, 1);
+  assert.equal(sender.sent.length, 1);
+  assert.ok(updated);
+  assert.equal(updated.scanDate, first.scanDate);
+  assert.equal(updated.runId, second.runId);
+  assert.match(updated.text, /Home FC – Team T02 · Victorie gazde \(1\) · Unibet \(SE\) 2\.30 · avantaj/);
+});
+
 test('a lost race on the digest claim does not send (primary key on scan_date)', async () => {
   const { store } = seed();
   const racing = { ...store, getDigest: async () => null };

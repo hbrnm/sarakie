@@ -21,9 +21,9 @@ const QUOTE_LOOKBACK_MS = 24 * 3600 * 1000;
  * The scanner only accepts fresh same-run quotes for line shopping (≤ 6 h).
  *
  * Idempotent per Europe/Bucharest day: every run analyses and records (unchanged inputs
- * record nothing, see recordAnalysis), but only the first run of the day stores and sends
- * a digest (scan_digests primary key). A send failure leaves the digest stored; /scan
- * re-sends it.
+ * record nothing, see recordAnalysis). The first run stores the daily digest; later runs
+ * refresh and resend it only when they insert a new LINE_VALUE candidate. A send failure
+ * leaves the latest digest stored; /scan re-sends it.
  *
  * @param {{
  *   store: ReturnType<typeof import('../persistence/analysisStore').createAnalysisStore>,
@@ -101,7 +101,9 @@ async function scan({ store, sender = null, chatIds = [], usage = null, now = ()
     }
 
     const existing = await store.getDigest(scanDate);
-    if (existing) {
+    const hasNewLineValue = report.line && report.line.inserted > 0
+      && lineResults.some((r) => r.selections.some((s) => s.status === 'LINE_VALUE'));
+    if (existing && !hasNewLineValue) {
       report.digest = 'ALREADY_EXISTS';
     } else {
       const text = buildDigest({
@@ -109,8 +111,11 @@ async function scan({ store, sender = null, chatIds = [], usage = null, now = ()
         usage: usage ? await usage().catch(() => null) : null,
         modelVersion: MODEL_VERSION, riskVersion: RISK_VERSION,
       });
-      if (await store.insertDigest({ scanDate, runId, text })) {
-        report.digest = 'CREATED';
+      const stored = existing
+        ? await store.updateDigest({ scanDate, runId, text })
+        : await store.insertDigest({ scanDate, runId, text });
+      if (stored) {
+        report.digest = existing ? 'UPDATED' : 'CREATED';
         for (const chatId of chatIds) {
           try {
             await sender.send(chatId, text);
