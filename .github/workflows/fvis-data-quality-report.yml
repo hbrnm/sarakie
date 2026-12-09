@@ -1,0 +1,44 @@
+name: fvis-data-quality-report
+
+on:
+  workflow_dispatch:
+    inputs:
+      coverage_hours:
+        description: 'Upcoming fixture look-ahead (48–336 hours)'
+        required: false
+        default: '168'
+        type: string
+  schedule:
+    - cron: '17 9 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  live-coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      COVERAGE_HOURS: ${{ inputs.coverage_hours || '168' }}
+      COVERAGE_FRESH_MINUTES: '360'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --omit=dev
+      - name: Generate read-only live coverage report
+        run: |
+          node spike/live-coverage-report.js
+          cat spike-output/live-coverage.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: fvis-live-coverage-${{ github.run_id }}
+          path: spike-output/live-coverage.*
+          retention-days: 30
+          if-no-files-found: ignore
