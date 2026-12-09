@@ -49,6 +49,6 @@ test('markdown report is self-describing and warns that READY is not a bet recom
   const report = summarize(fixtures, links, snapshots, bookmakers, NOW, 360);
   const md = markdown(report);
   assert.match(md, /Read-only report/);
-  assert.match(md, /NO_COMPLETE_FRESH_PINNACLE_1X2/);
+  assert.match(md, /No complete fresh Pinnacle 1X2/);
   assert.match(md, /not a bet recommendation/);
 });
