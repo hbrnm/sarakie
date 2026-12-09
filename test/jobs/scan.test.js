@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { scan, scanWatchdog } = require('../../src/jobs/scan');
+const { modelProbabilityLines } = require('../../src/telegram/digest');
 const { bucharestDate } = require('../../src/time/format');
 const { seed } = require('../pipeline/seed');
 const { NOW, quote } = require('../risk/helpers');
@@ -221,4 +222,23 @@ test('D-24: a Unibet price above Pinnacle-fair odds is a LINE_VALUE pick in the 
   const rows = fake.table('line_candidates').filter((c) => c.status === 'LINE_VALUE');
   assert.deepEqual(rows.map((c) => [c.scope, c.selection_code, c.bookmaker_key, c.price]).sort(), [['all', 'HOME', 'unibet_se', 2.3], ['playable', 'HOME', 'unibet_se', 2.3]]);
   assert.ok(rows.every((c) => c.analysis_run_id === r.runId && c.rule_version === '1.1.0' && c.pin_snapshot_id && c.price_snapshot_id));
+});
+
+test('Telegram model probabilities use the compact 1X2 and Over 2.5 layout', () => {
+  const lines = modelProbabilityLines({
+    match: { home: 'Liverpool', away: 'Porto' },
+    estimate: {
+      status: 'OK',
+      markets: {
+        '1X2': { HOME: { p: 0.658 }, DRAW: { p: 0.191 }, AWAY: { p: 0.151 } },
+        OU: { '2.5': { OVER: { p: 0.652 }, UNDER: { p: 0.348 } } },
+      },
+    },
+  });
+  assert.deepEqual(lines, [
+    'Liverpool – Porto',
+    '1: 65.8% · X: 19.1% · 2: 15.1%',
+    'Peste 2.5: 65.2%',
+  ]);
+  assert.deepEqual(modelProbabilityLines({ estimate: { status: 'INSUFFICIENT_DATA' } }), []);
 });
