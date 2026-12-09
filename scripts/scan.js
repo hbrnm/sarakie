@@ -36,6 +36,9 @@ async function main() {
     `Scan date (Europe/Bucharest): ${report.scanDate}; status ${report.status}`,
     `Fixtures: considered ${report.considered}, analysed ${report.analyzed}, recorded ${report.recorded}, failed ${report.failed}`,
     `Line shopping (D-24): ${report.line && !report.line.error ? `evaluated ${report.line.evaluated}, rows inserted ${report.line.inserted}, failed ${report.line.failed}` : `ERROR ${report.line && report.line.error}`}`,
+    `Line statuses: ${report.line && report.line.statusCounts ? Object.entries(report.line.statusCounts).map(([status, count]) => `${status}=${count}`).join(', ') || 'none' : 'unavailable'}`,
+    `Line rejection reasons: ${report.line && report.line.rejectionReasons && Object.keys(report.line.rejectionReasons).length ? Object.entries(report.line.rejectionReasons).sort((a, b) => b[1] - a[1]).map(([reason, count]) => `${reason}=${count}`).join(', ') : 'none'}`,
+    `Insufficient-data reasons: ${report.line && report.line.reasonCounts && Object.keys(report.line.reasonCounts).length ? Object.entries(report.line.reasonCounts).sort((a, b) => b[1] - a[1]).map(([reason, count]) => `${reason}=${count}`).join(', ') : 'none'}`,
     `Digest: ${report.digest}; sent to ${report.sent} chat(s), send errors ${report.sendErrors}`,
   ];
   console.log(lines.join('\n'));
