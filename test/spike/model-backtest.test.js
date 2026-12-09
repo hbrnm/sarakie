@@ -33,3 +33,40 @@ test('cluster bootstrap ignores invalid values and returns no interval with fewe
     { cluster: 'b', value: null },
   ], 'value'), [NaN, NaN]);
 });
+
+test('line shopping assigns fixture clusters so cluster confidence intervals are calculable', () => {
+  const { lineShopSim } = require('../../spike/model-backtest');
+  const makeRecord = (ko, homeTeamId, awayTeamId) => ({
+    m: {
+      competitionCode: 'EPL',
+      ko,
+      homeTeamId,
+      awayTeamId,
+      homeGoals: 2,
+      awayGoals: 1,
+      odds: {
+        pinPre: [2, 3.2, 4.5],
+        avgPre: [2, 3.2, 4.5],
+        maxPre: [2.2, 3.4, 4.8],
+        maxClose: [2.1, 3.3, 4.7],
+        ouMaxPre: [2, 2],
+        ouMaxClose: [2, 2],
+        ouPinPre: [2, 2],
+        ouAvgPre: [2, 2],
+      },
+    },
+    preds: { PIN_CLOSE: { h: 0.46, d: 0.29, a: 0.25, over: 0.5 } },
+    ouOk: false,
+  });
+  const records = [
+    makeRecord(1000, 'A', 'B'),
+    makeRecord(2000, 'C', 'D'),
+  ];
+  const result = lineShopSim(records, 'pin', 0.02);
+  assert.ok(result.bets > 0);
+  assert.ok(Number.isFinite(result.roiCI[0]));
+  assert.ok(Number.isFinite(result.roiCI[1]));
+  assert.ok(Number.isFinite(result.closeEvCI[0]));
+  assert.ok(Number.isFinite(result.closeEvCI[1]));
+  assert.deepEqual(result, lineShopSim(records, 'pin', 0.02));
+});
