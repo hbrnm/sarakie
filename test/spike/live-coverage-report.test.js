@@ -17,10 +17,11 @@ const snapshots = [
   ...['HOME', 'DRAW', 'AWAY'].map((selection_code, i) => ({
     id: i + 1, fixture_id: null, provider_event_id: 'event-ready', bookmaker_id: 1,
     market_code: '1X2', selection_code, captured_at: '2026-12-09T07:30:00.000Z',
+    decimal_odds: [2.0, 3.5, 4.0][i],
     source_timestamp: '2026-12-09T07:29:30.000Z',
   })),
   { id: 4, fixture_id: 'ready', provider_event_id: 'event-ready', bookmaker_id: 2,
-    market_code: '1X2', selection_code: 'HOME', captured_at: '2026-12-09T07:30:00.000Z',
+    market_code: '1X2', selection_code: 'HOME', decimal_odds: 2.2, captured_at: '2026-12-09T07:30:00.000Z',
     source_timestamp: '2026-12-09T07:29:30.000Z' },
 ];
 
@@ -42,6 +43,11 @@ test('coverage report resolves event-linked snapshots and classifies missing dat
   assert.equal(report.windows['168h'].fixtures, 4);
   assert.equal(report.windows['168h'].withCompleteFreshPinnacle, 1);
   assert.equal(report.timestampLagMinutes.n, 4);
+  const laligaHome = report.eligibilityByCompetition.find((x) =>
+    x.competition === 'LALIGA' && x.selectionCode === 'HOME' && x.scope === 'all');
+  assert.ok(laligaHome);
+  assert.equal(laligaHome.WATCHLIST, 1);
+  assert.equal(laligaHome.reasonCounts.THIN_MARKET, 1);
   assert.equal(report.timestampLagMinutes.median, 0.5);
 });
 
