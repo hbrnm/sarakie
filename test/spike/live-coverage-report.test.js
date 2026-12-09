@@ -71,7 +71,7 @@ test('live eligibility applies production gates and distinguishes playable Unibe
   const snapshots = [
     ...selections.map((selection_code, i) => ({ id: i + 1, bookmaker_id: 1, selection_code, decimal_odds: pin[i], market_code: '1X2', captured_at: captured })),
     ...books.slice(1).flatMap((b, j) => selections.map((selection_code, i) => ({
-      id: 10 + j * 3 + i, bookmaker_id: b.id, selection_code, decimal_odds: other[i] - (j === 0 ? 0 : 0.1),
+      id: 10 + j * 3 + i, bookmaker_id: b.id, selection_code, decimal_odds: j === 4 ? other[i] + 0.05 : other[i] - (j * 0.02),
       market_code: '1X2', captured_at: captured,
     }))),
   ];
