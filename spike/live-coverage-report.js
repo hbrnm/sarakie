@@ -18,6 +18,9 @@ const PAGE = 1000;
 const IN_CHUNK = 100;
 const HOURS = Number(process.env.COVERAGE_HOURS || 168);
 const FRESH_MINUTES = Number(process.env.COVERAGE_FRESH_MINUTES || 360);
+// Mirrors dailySync's default oddsHorizonHours: competitions are queried only
+// when at least one scheduled fixture falls inside this trigger window.
+const ODDS_COLLECTION_TRIGGER_HOURS = 48;
 const NOW = new Date();
 const FROM = NOW.toISOString();
 const TO = new Date(NOW.getTime() + HOURS * 3600000).toISOString();
@@ -85,7 +88,7 @@ function liveEligibility(rows, bookKey, kickoffUtc, now, freshMinutes) {
   };
 }
 
-function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinutes = FRESH_MINUTES) {
+function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinutes = FRESH_MINUTES, collectionTriggerHours = ODDS_COLLECTION_TRIGGER_HOURS) {
   const bookKey = new Map(bookmakers.map((b) => [b.id, String(b.provider_bookmaker_key || '').toLowerCase()]));
   const linksByFixture = new Map();
   for (const link of links) {
@@ -102,6 +105,11 @@ function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinut
     if (fixtureId && snapshotsByFixture.has(fixtureId)) snapshotsByFixture.get(fixtureId).set(s.id, s);
   }
 
+  const triggeredCompetitions = new Set(fixtures.filter((fixture) => {
+    const leadHours = (Date.parse(fixture.kickoff_utc) - now.getTime()) / 3600000;
+    return leadHours >= 0 && leadHours <= collectionTriggerHours;
+  }).map((fixture) => fixture.competition_code));
+
   const details = fixtures.map((fixture) => {
     const rows = [...snapshotsByFixture.get(fixture.id).values()];
     const freshAfterMs = now.getTime() - freshMinutes * 60000;
@@ -117,8 +125,16 @@ function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinut
       ['HOME', 'DRAW', 'AWAY'].every((selection) => selections.has(selection)),
     );
     const books = new Set(fresh.map((s) => s.bookmaker_id));
+    const freshBookmakerQuoteCounts = {};
+    for (const quote of fresh) {
+      const key = bookKey.get(quote.bookmaker_id) || 'unknown';
+      freshBookmakerQuoteCounts[key] = (freshBookmakerQuoteCounts[key] || 0) + 1;
+    }
+    const collectionTriggered = triggeredCompetitions.has(fixture.competition_code);
     let state = 'READY';
-    if (!(linksByFixture.get(fixture.id) || []).length) state = 'NO_PROVIDER_LINK';
+    if (!(linksByFixture.get(fixture.id) || []).length) {
+      state = collectionTriggered ? 'NO_PROVIDER_LINK' : 'OUTSIDE_COLLECTION_TRIGGER';
+    }
     else if (!rows.length) state = 'LINK_WITHOUT_SNAPSHOTS';
     else if (!fresh.length) state = 'NO_FRESH_QUOTES';
     else if (!pinComplete) state = 'NO_COMPLETE_FRESH_PINNACLE_1X2';
@@ -127,12 +143,14 @@ function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinut
       competition: fixture.competition_code,
       kickoffUtc: fixture.kickoff_utc,
       leadHours: (Date.parse(fixture.kickoff_utc) - now.getTime()) / 3600000,
+      collectionTriggered,
       state,
       linkedEvents: (linksByFixture.get(fixture.id) || []).length,
       snapshots: rows.length,
       freshQuotes: fresh.length,
       fresh1X2Quotes: oneXTwo.length,
       freshBookmakers: books.size,
+      freshBookmakerQuoteCounts,
       pinnacleComplete: pinComplete,
       eligibility: liveEligibility(rows, bookKey, fixture.kickoff_utc, now, freshMinutes),
     };
@@ -155,11 +173,23 @@ function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinut
   const eligibilityByCompetition = [...eligibilityGroups.values()].sort((a, b) =>
     a.competition.localeCompare(b.competition) || a.selectionCode.localeCompare(b.selectionCode) || a.scope.localeCompare(b.scope));
 
+  const bookmakerStats = new Map();
+  for (const fixture of details) {
+    for (const [key, quoteCount] of Object.entries(fixture.freshBookmakerQuoteCounts)) {
+      if (!bookmakerStats.has(key)) bookmakerStats.set(key, { bookmakerKey: key, freshFixtures: 0, freshQuotes: 0 });
+      const stat = bookmakerStats.get(key);
+      stat.freshFixtures += 1;
+      stat.freshQuotes += quoteCount;
+    }
+  }
+  const bookmakerCoverage = [...bookmakerStats.values()].sort((a, b) =>
+    b.freshFixtures - a.freshFixtures || b.freshQuotes - a.freshQuotes || a.bookmakerKey.localeCompare(b.bookmakerKey));
+
   const windows = {};
   for (const hours of [48, 168]) {
     const set = details.filter((x) => x.leadHours >= 0 && x.leadHours <= hours);
     const counts = Object.fromEntries([
-      'READY', 'NO_PROVIDER_LINK', 'LINK_WITHOUT_SNAPSHOTS',
+      'READY', 'NO_PROVIDER_LINK', 'OUTSIDE_COLLECTION_TRIGGER', 'LINK_WITHOUT_SNAPSHOTS',
       'NO_FRESH_QUOTES', 'NO_COMPLETE_FRESH_PINNACLE_1X2',
     ].map((state) => [state, set.filter((x) => x.state === state).length]));
     windows[`${hours}h`] = {
@@ -179,9 +209,10 @@ function summarize(fixtures, links, snapshots, bookmakers, now = NOW, freshMinut
   ).filter(Number.isFinite);
   return {
     generatedAt: now.toISOString(),
-    range: { from: FROM, to: TO, freshMinutes },
+    range: { from: FROM, to: TO, freshMinutes, collectionTriggerHours },
     totals: { fixtures: fixtures.length, links: links.length, snapshots: snapshots.length },
     windows,
+    bookmakerCoverage,
     eligibilityByCompetition,
     timestampLagMinutes: { n: lags.length, median: percentile(lags, 0.5), p95: percentile(lags, 0.95), max: lags.length ? Math.max(...lags) : null },
     fixtures: details,
@@ -195,6 +226,7 @@ function markdown(report) {
     `Generated: ${report.generatedAt}. Read-only report; no production writes and no paid provider calls.`,
     '',
     `Freshness threshold: ${report.range.freshMinutes} minutes. Look-ahead: ${HOURS} hours.`,
+    `Odds collection trigger: at least one scheduled fixture in a competition within ${report.range.collectionTriggerHours} hours.`,
     '',
     '| Window | Fixtures | Linked | Fresh quotes | Complete fresh Pinnacle 1X2 | Ready | Avg. fresh bookmakers | Eligible all | Eligible playable |',
     '|---|---:|---:|---:|---:|---:|---:|---:|---:|',
@@ -203,14 +235,18 @@ function markdown(report) {
     lines.push(`| ${window} | ${x.fixtures} | ${x.linked} | ${x.withFreshQuotes} | ${x.withCompleteFreshPinnacle} | ${x.ready} |  ${x.avgFreshBookmakers === null ? 'n/a' : x.avgFreshBookmakers.toFixed(1)} | ${x.eligibleAll} | ${x.eligiblePlayable} |`);
   }
   lines.push('', '## Missing-data classification', '');
-  lines.push('| Window | No provider link | Link without snapshots | No fresh quotes | No complete fresh Pinnacle 1X2 |', '|---|---:|---:|---:|---:|');
+  lines.push('| Window | No provider link after trigger | Outside collection trigger | Link without snapshots | No fresh quotes | No complete fresh Pinnacle 1X2 |', '|---|---:|---:|---:|---:|---:|');
   for (const [window, x] of Object.entries(report.windows)) {
-    lines.push(`| ${window} | ${x.states.NO_PROVIDER_LINK} | ${x.states.LINK_WITHOUT_SNAPSHOTS} | ${x.states.NO_FRESH_QUOTES} | ${x.states.NO_COMPLETE_FRESH_PINNACLE_1X2} |`);
+    lines.push(`| ${window} | ${x.states.NO_PROVIDER_LINK} | ${x.states.OUTSIDE_COLLECTION_TRIGGER} | ${x.states.LINK_WITHOUT_SNAPSHOTS} | ${x.states.NO_FRESH_QUOTES} | ${x.states.NO_COMPLETE_FRESH_PINNACLE_1X2} |`);
   }
   const lag = report.timestampLagMinutes;
   lines.push('', '## Source timestamp lag', '');
   lines.push(`Snapshots with both timestamps: ${lag.n}; median absolute lag: ${lag.median === null ? 'n/a' : lag.median.toFixed(2) + ' min'}; p95: ${lag.p95 === null ? 'n/a' : lag.p95.toFixed(2) + ' min'}; max: ${lag.max === null ? 'n/a' : lag.max.toFixed(2) + ' min'}.`, '');
-  lines.push('## Eligibility diagnostics by competition and selection', '');
+  lines.push('## Bookmaker coverage (feed, not Romanian availability)', '');
+  lines.push('The current adapter requests the Odds API `eu` region. This is a feed region, not proof that a bookmaker or country-specific variant accepts customers in Romania. Country suffixes are shown exactly as supplied by the provider.', '');
+  lines.push('| Bookmaker key | Fixtures with fresh quotes | Fresh quote rows |', '|---|---:|---:|');
+  for (const x of report.bookmakerCoverage) lines.push(`| ${x.bookmakerKey} | ${x.freshFixtures} | ${x.freshQuotes} |`);
+  lines.push('', '## Eligibility diagnostics by competition and selection', '');
   lines.push('Each row is one fixture-selection-scope evaluation. Reason counts are non-exclusive: one opportunity can fail more than one gate. Status counts are mutually exclusive.', '');
   lines.push('| Competition | Selection | Scope | Evaluated | LINE_VALUE | WATCHLIST | NO_VALUE | INSUFFICIENT_DATA | Rejection reasons |', '|---|---|---|---:|---:|---:|---:|---:|---|');
   for (const x of report.eligibilityByCompetition) {
@@ -228,7 +264,8 @@ function markdown(report) {
   for (const f of report.fixtures) {
     lines.push(`| ${f.competition} | ${f.kickoffUtc} | ${f.state} | ${f.linkedEvents} | ${f.freshQuotes} | ${f.freshBookmakers} | ${f.pinnacleComplete ? 'yes' : 'no'} |`);
   }
-  lines.push('', 'Operational eligibility uses the current provisional line-shopping gates: 3% edge, 3% over the median of other books, odds 1.30–6.00, at least 5 non-excluded prices, at least 30 minutes to kickoff, and a complete fresh Pinnacle 1X2 reference. Playable eligibility additionally requires an Unibet-family quote (current PO proxy; country/site equivalence is not verified). These are diagnostic counts, not recommendations.', '');
+  lines.push('', 'Operational eligibility uses the current provisional line-shopping gates: 3% edge, 3% over the median of other books, odds 1.30–6.00, at least 5 non-excluded prices, at least 30 minutes to kickoff, and a complete fresh Pinnacle 1X2 reference. Playable eligibility additionally requires an Unibet-family quote; this is only a provider-name proxy and neither the country-specific site nor actual Romanian account availability is verified. These are diagnostic counts, not recommendations.', '');
+  lines.push('Collection interpretation: an unlinked fixture is a provider-coverage diagnostic only when its competition has crossed the 48-hour collection trigger. Otherwise it is marked OUTSIDE_COLLECTION_TRIGGER and must not be counted as a provider miss.', '');
   lines.push('', 'Interpretation: READY means benchmark data is present (linked event, fresh quotes, complete fresh Pinnacle 1X2). The separate eligibility columns above apply those provisional gates; and it is not a bet recommendation.');
   return lines.join('\n');
 }
