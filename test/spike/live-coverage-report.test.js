@@ -33,7 +33,7 @@ test('coverage report resolves event-linked snapshots and classifies missing dat
       ['ready', 'READY'],
       ['unlinked', 'NO_PROVIDER_LINK'],
       ['empty', 'LINK_WITHOUT_SNAPSHOTS'],
-      ['far', 'NO_PROVIDER_LINK'],
+      ['far', 'OUTSIDE_COLLECTION_TRIGGER'],
     ],
   );
   assert.equal(report.windows['48h'].fixtures, 3);
@@ -42,6 +42,7 @@ test('coverage report resolves event-linked snapshots and classifies missing dat
   assert.equal(report.windows['48h'].states.LINK_WITHOUT_SNAPSHOTS, 1);
   assert.equal(report.windows['168h'].fixtures, 4);
   assert.equal(report.windows['168h'].withCompleteFreshPinnacle, 1);
+  assert.equal(report.windows['168h'].states.OUTSIDE_COLLECTION_TRIGGER, 1);
   assert.equal(report.timestampLagMinutes.n, 4);
   const laligaHome = report.eligibilityByCompetition.find((x) =>
     x.competition === 'LALIGA' && x.selectionCode === 'HOME' && x.scope === 'all');
@@ -56,6 +57,9 @@ test('markdown report is self-describing and warns that READY is not a bet recom
   const md = markdown(report);
   assert.match(md, /Read-only report/);
   assert.match(md, /No complete fresh Pinnacle 1X2/);
+  assert.match(md, /Outside collection trigger/);
+  assert.match(md, /Bookmaker coverage \(feed, not Romanian availability\)/);
+  assert.match(md, /does not prove that a bookmaker or country-specific variant accepts customers in Romania/);
   assert.match(md, /\b(?:not|neither)\b.*\bbet recommendation\b/);
 });
 
