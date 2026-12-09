@@ -49,6 +49,13 @@ test('coverage report resolves event-linked snapshots and classifies missing dat
   assert.ok(laligaHome);
   assert.equal(laligaHome.WATCHLIST, 1);
   assert.equal(laligaHome.reasonCounts.THIN_MARKET, 1);
+  const laligaHomeProxy = report.eligibilityByCompetition.find((x) =>
+    x.competition === 'LALIGA' && x.selectionCode === 'HOME' && x.scope === 'unibet_family_proxy');
+  assert.ok(laligaHomeProxy);
+  assert.equal(laligaHomeProxy.evaluated, 1);
+  assert.equal(laligaHomeProxy.INSUFFICIENT_DATA, 1);
+  assert.equal(laligaHomeProxy.reasonCounts.NO_PLAYABLE_PRICE, 1);
+  assert.equal(report.eligibilityByCompetition.filter((x) => x.competition === 'LALIGA' && x.selectionCode === 'HOME').length, 2);
   assert.equal(report.timestampLagMinutes.median, 0.5);
 });
 
