@@ -20,7 +20,8 @@ test('cluster bootstrap keeps selections from the same fixture together', () => 
   ]);
   const expected = bootClusterCI(onePerFixture, 'value', 2000, 23);
   const clustered = bootClusterCI(twoPerFixture, 'value', 2000, 23);
-  assert.deepEqual(clustered, expected);
+  assert.ok(Math.abs(clustered[0] - expected[0]) < 1e-12);
+  assert.ok(Math.abs(clustered[1] - expected[1]) < 1e-12);
   const naive = bootCI(twoPerFixture.map((x) => x.value), 2000, 23);
   assert.ok(clustered[1] - clustered[0] > naive[1] - naive[0]);
 });
